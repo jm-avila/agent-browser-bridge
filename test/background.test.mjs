@@ -1283,3 +1283,14 @@ test('Firefox page: pageEval returns values like Runtime.evaluate with returnByV
   assert.deepEqual(await ev('Promise.reject(new Error("late"))'), { error: 'Error: late' });
   assert.deepEqual(await ev('throw "str"'), { error: 'str' });
 });
+
+test('host ping touches chrome.runtime.getPlatformInfo and replies pong to keep MV3 SW alive', async () => {
+  const h = load();
+  let platformCalls = 0;
+  h.chrome.runtime.getPlatformInfo = (cb) => { platformCalls++; if (cb) cb({ os: 'mac' }); };
+  const before = h.posted.length;
+  h.ports[0].onMessage.fire({ type: 'ping' });
+  await sleep(0);
+  assert.equal(platformCalls, 1);
+  assert.deepEqual(plain(h.posted.slice(before)), [{ type: 'pong' }]);
+});

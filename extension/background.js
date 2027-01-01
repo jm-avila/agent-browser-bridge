@@ -1120,7 +1120,13 @@ async function onMessage(msg) {
   if (msg.type === 'standby') { standby = true; updateBadge(); return; }
   if (msg.type === 'serving') { standby = false; updateBadge(); return; }
   if (msg.type === 'cancel') { const c = inflight.get(msg.id); if (c) c.cancelled = true; return; }
-  if (msg.id == null || msg.type === 'ping') return;
+  if (msg.type === 'ping') {
+    // Calling a lightweight Chrome API + replying keeps Chrome's MV3 service worker from going idle between commands.
+    try { if (chrome.runtime && typeof chrome.runtime.getPlatformInfo === 'function') chrome.runtime.getPlatformInfo(() => {}); } catch (e) {}
+    try { if (port) port.postMessage({ type: 'pong' }); } catch (e) {}
+    return;
+  }
+  if (msg.id == null) return;
   await ready;
   const { id, cmd } = msg;
   const args = msg.args || {};

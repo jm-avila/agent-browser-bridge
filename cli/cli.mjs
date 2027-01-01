@@ -79,12 +79,27 @@ export function parseArgs(argv, { env = {}, readStdin = () => fs.readFileSync(0,
   return { cmd, args, opts: { idOnly: flags.has('--id'), out: cmd === 'screenshot' ? a[1] : undefined } };
 }
 
+function readInstallMarker(home) {
+  const out = {};
+  try {
+    const text = fs.readFileSync(path.join(home, '.tabpilot-install'), 'utf8');
+    for (const line of text.split('\n')) {
+      const m = line.match(/^([a-z_]+)=(.+)$/);
+      if (m) out[m[1]] = m[2].trim();
+    }
+  } catch (e) { /* missing or unreadable marker: fall back to default paths */ }
+  return out;
+}
+
 export function notConnected(home, sock) {
+  const marker = readInstallMarker(home);
+  const extDir = marker.extension_dir || path.join(home, 'extension');
+  const fxDir = marker.firefox_extension_dir || path.join(home, 'firefox-extension');
   return 'TabPilot is not connected (no socket at ' + sock + ').\n' +
     'Enable or reload "TabPilot" in chrome://extensions (Developer mode -> Load unpacked -> ' +
-    path.join(home, 'extension') + ' or your --extension-dir).\n' +
-    'Firefox: about:debugging -> This Firefox -> Load Temporary Add-on -> ' + path.join(home, 'firefox-extension', 'manifest.json') +
-    ' (or your --firefox-extension-dir).';
+    extDir + (marker.extension_dir ? '' : ' or your --extension-dir') + ').\n' +
+    'Firefox: about:debugging -> This Firefox -> Load Temporary Add-on -> ' + path.join(fxDir, 'manifest.json') +
+    (marker.firefox_extension_dir ? '' : ' (or your --firefox-extension-dir)') + '.';
 }
 
 // One request over the socket. Rejects on: no socket, connection close without a reply, bad reply, timeout.

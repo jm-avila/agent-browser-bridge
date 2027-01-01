@@ -74,7 +74,15 @@ test('no socket: exit 2 for status, 1 otherwise, with a hint', async (t) => {
   const s = await cli(home, ['status']);
   assert.equal(s.code, 2);
   assert.match(s.err, /not connected/);
+  assert.match(s.err, new RegExp(path.join(home, 'extension').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.equal((await cli(home, ['tabs'])).code, 1);
+
+  fs.writeFileSync(path.join(home, '.tabpilot-install'),
+    'product=tabpilot\nextension_dir=/custom/dist/chrome\nfirefox_extension_dir=/custom/dist/firefox\n');
+  const s2 = await cli(home, ['status']);
+  assert.equal(s2.code, 2);
+  assert.match(s2.err, /Load unpacked -> \/custom\/dist\/chrome\)/);
+  assert.match(s2.err, /Load Temporary Add-on -> \/custom\/dist\/firefox\/manifest\.json\./);
 });
 
 test('parseArgs: validation, flags, stdin', () => {

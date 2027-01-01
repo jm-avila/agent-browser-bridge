@@ -57,7 +57,7 @@ export function main() {
       } catch (e) {}
       return;
     }
-    if (msg.type === 'ping') return;
+    if (msg.type === 'ping' || msg.type === 'pong') return;
     if (msg.id == null) return;
     const p = pending.get(msg.id);
     if (!p) return;
