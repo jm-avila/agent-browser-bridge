@@ -78,7 +78,15 @@ check_safe() {
   if [ "$d" = "/" ] || [ "$n" -lt 2 ]; then die "$label $d is too shallow; use a dedicated directory such as \$HOME/.tabpilot"; fi
   [ "$d" != "$HOME_C" ] || die "$label must not be your home directory; use a dedicated directory such as $HOME/.tabpilot"
   case "$HOME_C/" in "$d"/*) die "$label $d contains your home directory" ;; esac
-  case "$d/" in "$SRC"/*) die "$label $d is inside the source checkout ($SRC); install outside it so git pull keeps working" ;; esac
+  case "$d/" in
+    "$SRC"/*)
+      # Extension builds may live in a subdirectory of the gitignored dist/ folder; runtime prefixes stay outside.
+      case "$label:$d" in
+        --extension-dir:"$SRC/dist"/*|--firefox-extension-dir:"$SRC/dist"/*) ;;
+        *) die "$label $d is inside the source checkout ($SRC); install outside it (or under $SRC/dist/<name> for extensions) so git pull keeps working" ;;
+      esac
+      ;;
+  esac
   case "$SRC/" in "$d"/*) die "$label $d contains the source checkout ($SRC)" ;; esac
 }
 is_empty_dir() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; }

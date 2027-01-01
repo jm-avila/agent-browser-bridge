@@ -80,6 +80,28 @@ test('refuses the repo extension folder and a prefix inside the checkout (P0-5)'
   const p = sh('install.sh', ['--prefix', path.join(ROOT, 'build-prefix'), '--nm-dir', s.nm, '--node', process.execPath], s.env);
   assert.notEqual(p.code, 0);
   assert.equal(fs.existsSync(path.join(ROOT, 'build-prefix')), false);
+  const pd = sh('install.sh', ['--prefix', path.join(ROOT, 'dist', 'test-prefix-' + process.pid), '--nm-dir', s.nm, '--node', process.execPath], s.env);
+  assert.notEqual(pd.code, 0);
+  assert.equal(fs.existsSync(path.join(ROOT, 'dist', 'test-prefix-' + process.pid)), false);
+});
+
+test('allows extension builds inside the gitignored dist/ folder', (t) => {
+  const s = sandbox(t);
+  const ext = path.join(ROOT, 'dist', 'test-chrome-' + process.pid);
+  const fx = path.join(ROOT, 'dist', 'test-firefox-' + process.pid);
+  const fxnm = path.join(s.d, 'fxnm');
+  t.after(() => {
+    fs.rmSync(ext, { recursive: true, force: true });
+    fs.rmSync(fx, { recursive: true, force: true });
+  });
+  const r = s.install('--extension-dir', ext, '--firefox-extension-dir', fx, '--firefox-nm-dir', fxnm);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.ok(fs.existsSync(path.join(ext, 'manifest.json')));
+  assert.ok(fs.existsSync(path.join(fx, 'manifest.json')));
+  const u = s.uninstall('--purge', '--nm-dir', fxnm);
+  assert.equal(u.code, 0, u.err);
+  assert.equal(fs.existsSync(ext), false);
+  assert.equal(fs.existsSync(fx), false);
 });
 
 test('refuses to overwrite an unrelated file in the --link dir', (t) => {
