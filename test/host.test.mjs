@@ -1,4 +1,4 @@
-// Spawns host/host.mjs with GROK_CHROME_HOME=<tmp>, plays the extension on stdin/stdout, and talks to the socket.
+// Spawns host/host.mjs with TABPILOT_HOME=<tmp>, plays the extension on stdin/stdout, and talks to the socket.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import { ROOT, tmpDir, waitFor, canConnect, rpc, mode, sleep, cleanEnv } from '.
 // hello: the extension's hello message (null = send none, like an extension that hasn't connected yet).
 function startHost(t, home, extraEnv = {}, hello = { type: 'hello', version: '0.4.1', protocol: PROTOCOL, browser: 'FakeChrome/1' }) {
   const child = spawn(process.execPath, [path.join(ROOT, 'host/host.mjs'), 'chrome-extension://test/'], {
-    env: cleanEnv(Object.assign({ GROK_CHROME_HOME: home }, extraEnv)),
+    env: cleanEnv(Object.assign({ TABPILOT_HOME: home }, extraEnv)),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const dec = new FrameDecoder();
@@ -135,7 +135,7 @@ test('does not steal a live socket; takes over once it is free', async (t) => {
   const other = net.createServer((c) => { conns.add(c); c.on('close', () => conns.delete(c)); c.on('error', () => {}); c.end('{"other":true}\n'); });
   await new Promise((r) => other.listen(sock, r));
 
-  const h = startHost(t, home, { GROK_CHROME_STANDBY_RETRY_MS: '200' });
+  const h = startHost(t, home, { TABPILOT_STANDBY_RETRY_MS: '200' });
   await h.next((m) => m.type === 'standby');
   assert.deepEqual(await rpc(sock, { id: 1, cmd: 'tabs' }), { other: true });
 
@@ -197,7 +197,7 @@ test('refuses commands for an outdated (protocol 1) or silent extension, but sti
 test('a host whose socket path was taken over stands by and never deletes the new socket', async (t) => {
   const home = path.join(tmpDir(t), 'h');
   const sock = path.join(home, 'bridge.sock');
-  const h = startHost(t, home, { GROK_CHROME_STANDBY_RETRY_MS: '100' });
+  const h = startHost(t, home, { TABPILOT_STANDBY_RETRY_MS: '100' });
   await waitFor(() => canConnect(sock), { what: 'socket' });
   // Simulate the race: another host unlinks our path and listens on it.
   fs.unlinkSync(sock);

@@ -9,12 +9,16 @@ import { spawn } from 'node:child_process';
 import { ROOT, sh, sandbox, FIXTURE, PUBLIC_PEM, idOf, treeSnapshot, waitFor, canConnect, cleanEnv, mode } from './helpers.mjs';
 import { getEnv, resolveHome } from '../host/protocol.mjs';
 
-// Legacy (pre-0.3) names.
+// Legacy (pre-0.3 and 0.3-0.4) names.
 const OLD_HOME = '.ed-chrome';
 const OLD_MARKER = '.ed-bridge-install';
 const OLD_EXT_MARKER = '.ed-bridge-extension';
 const OLD_HOST = 'com.ed.chrome_bridge.json';
-const NEW_HOST = 'com.grok.chrome_bridge.json';
+const GROK_HOME = '.grok-chrome';
+const GROK_MARKER = '.grok-chrome-install';
+const GROK_EXT_MARKER = '.grok-chrome-extension';
+const GROK_HOST = 'com.grok.chrome_bridge.json';
+const NEW_HOST = 'com.tabpilot.bridge.json';
 
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const write = (f, s, opts) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s, opts); };
@@ -80,18 +84,18 @@ function assertMigrated(s, r) {
   assert.equal(idOf(r.out), FIXTURE.id, 'extension ID unchanged');
   assert.equal(mode(s.prefix), 0o700);
   assert.equal(mode(path.join(s.prefix, 'key.pem')), 0o600);
-  assert.ok(exists(path.join(s.prefix, '.grok-chrome-install')));
+  assert.ok(exists(path.join(s.prefix, '.tabpilot-install')));
   assert.equal(exists(path.join(s.prefix, OLD_MARKER)), false);
   for (const d of [s.nm, s.nm2]) {
     assert.equal(exists(path.join(d, OLD_HOST)), false, 'old host manifest removed from ' + d);
     const hm = readJson(path.join(d, NEW_HOST));
-    assert.equal(hm.name, 'com.grok.chrome_bridge');
+    assert.equal(hm.name, 'com.tabpilot.bridge');
     assert.deepEqual(hm.allowed_origins, ['chrome-extension://' + FIXTURE.id + '/']);
     assert.equal(hm.path, path.join(s.prefix, 'host/host.sh'));
   }
-  assert.match(fs.readFileSync(path.join(s.prefix, 'host/host.sh'), 'utf8'), /^export GROK_CHROME_HOME=/m);
-  assert.ok(exists(path.join(s.prefix, 'bin/grok-chrome')));
-  for (const n of ['bin/ed-chrome', 'bin/grok-bridge']) assert.equal(exists(path.join(s.prefix, n)), false, n);
+  assert.match(fs.readFileSync(path.join(s.prefix, 'host/host.sh'), 'utf8'), /^export TABPILOT_HOME=/m);
+  assert.ok(exists(path.join(s.prefix, 'bin/tabpilot')));
+  for (const n of ['bin/grok-chrome', 'bin/ed-chrome', 'bin/grok-bridge']) assert.equal(exists(path.join(s.prefix, n)), false, n);
 }
 
 test('migrates a hand-built 0.1 folder without a marker (was refused as "not empty")', (t) => {
@@ -106,7 +110,7 @@ test('migrates a hand-built 0.1 folder without a marker (was refused as "not emp
     assert.equal(exists(path.join(s.prefix, gone)), false, gone + ' removed');
   }
   const m = readJson(path.join(s.prefix, 'extension/manifest.json'));
-  assert.equal(m.name, 'Grok Bot Extension');
+  assert.equal(m.name, 'TabPilot');
   assert.equal(m.key, FIXTURE.spki);
 });
 
@@ -117,7 +121,7 @@ test('the hand-built 0.1 folder is also accepted in place (--prefix pointing at 
   assert.equal(r.code, 0, r.err);
   assert.equal(idOf(r.out), FIXTURE.id);
   assert.doesNotMatch(r.out, /^Migrated/m);
-  assert.ok(exists(path.join(s.old, '.grok-chrome-install')));
+  assert.ok(exists(path.join(s.old, '.tabpilot-install')));
   assert.equal(exists(path.join(s.old, 'ed-chrome')), false);
 });
 
@@ -128,14 +132,14 @@ test('migrates a 0.2 install: marker, links and extension marker are renamed; re
   const r = s.install();
   assertMigrated(s, r);
   assert.equal(sha(path.join(s.prefix, 'key.pem')), key);
-  const marker = fs.readFileSync(path.join(s.prefix, '.grok-chrome-install'), 'utf8');
+  const marker = fs.readFileSync(path.join(s.prefix, '.tabpilot-install'), 'utf8');
   assert.match(marker, new RegExp('^extension_dir=' + path.join(s.prefix, 'extension') + '$', 'm'));
   assert.match(marker, new RegExp('^link_dir=' + s.bin + '$', 'm'));
   assert.match(marker, /^version=0\.4\.1$/m);
-  assert.deepEqual(fs.readdirSync(s.bin), ['grok-chrome'], 'old links replaced by one new link');
-  assert.equal(fs.realpathSync(path.join(s.bin, 'grok-chrome')), fs.realpathSync(path.join(s.prefix, 'bin/grok-chrome')));
+  assert.deepEqual(fs.readdirSync(s.bin), ['tabpilot'], 'old links replaced by one new link');
+  assert.equal(fs.realpathSync(path.join(s.bin, 'tabpilot')), fs.realpathSync(path.join(s.prefix, 'bin/tabpilot')));
   const ext = path.join(s.prefix, 'extension');
-  assert.ok(exists(path.join(ext, '.grok-chrome-extension')));
+  assert.ok(exists(path.join(ext, '.tabpilot-extension')));
   assert.equal(exists(path.join(ext, OLD_EXT_MARKER)), false);
 
   const before = treeSnapshot(s.prefix);
@@ -191,7 +195,7 @@ test('a custom legacy extension folder is updated in place, with or without its 
     const r = withMarker ? s.install() : s.install('--extension-dir', ext);
     assertMigrated(s, r);
     assert.match(r.out, new RegExp('^EXTENSION_DIR=' + ext + '$', 'm'));
-    assert.ok(exists(path.join(ext, '.grok-chrome-extension')));
+    assert.ok(exists(path.join(ext, '.tabpilot-extension')));
     assert.equal(exists(path.join(ext, OLD_EXT_MARKER)), false);
     assert.equal(readJson(path.join(ext, 'manifest.json')).key, FIXTURE.spki);
     assert.equal(fs.readFileSync(path.join(ext, 'background.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'extension/background.js'), 'utf8'));
@@ -284,17 +288,60 @@ test('uninstall of a never-upgraded install removes its old host manifest and li
   assert.equal(exists(path.join(s.nm, OLD_HOST)), false);
   assert.deepEqual(fs.readdirSync(s.bin), []);
   assert.ok(exists(path.join(s.old, 'key.pem')));
-  assert.ok(exists(path.join(s.old, '.grok-chrome-install')), 'marker renamed');
+  assert.ok(exists(path.join(s.old, '.tabpilot-install')), 'marker renamed');
   assert.equal(exists(path.join(s.old, OLD_MARKER)), false);
   const p = sh('uninstall.sh', ['--purge', '--prefix', s.old, '--nm-dir', s.nm], s.env);
   assert.equal(p.code, 0, p.err);
   assert.equal(exists(s.old), false);
 });
 
+test('migrates a 0.4 grok-chrome install into ~/.tabpilot, keeping key and extension ID', (t) => {
+  const s = sandbox(t);
+  const old = path.join(s.home, GROK_HOME);
+  const fxnm = path.join(s.d, 'fxnm');
+  write(path.join(old, 'key.pem'), PUBLIC_PEM, { mode: 0o600 });
+  write(path.join(old, 'extension-id.txt'), FIXTURE.id + '\n');
+  write(path.join(old, GROK_MARKER), `# marker\nproduct=grok-bot-extension\nversion=0.4.1\nextension_dir=${path.join(old, 'extension')}\nlink_dir=${s.bin}\nfirefox_extension_dir=${path.join(old, 'firefox-extension')}\n`);
+  write(path.join(old, 'host/host.sh'), '#!/bin/bash\n# Generated by Grok Bot Extension install.sh.\n');
+  write(path.join(old, 'bin/grok-chrome'), '#!/bin/bash\n');
+  write(path.join(old, 'extension/manifest.json'), oldManifest('Grok Bot Extension'));
+  write(path.join(old, 'extension/background.js'), '// old');
+  write(path.join(old, 'extension', GROK_EXT_MARKER), '# files\nmanifest.json\nbackground.js\n');
+  write(path.join(old, 'firefox-extension/manifest.json'), oldManifest('Grok Bot Extension'));
+  write(path.join(old, 'firefox-extension/background.js'), '// old');
+  write(path.join(old, 'firefox-extension', GROK_EXT_MARKER), '# files\nmanifest.json\nbackground.js\n');
+  fs.mkdirSync(s.bin, { recursive: true });
+  fs.symlinkSync(path.join(old, 'bin/grok-chrome'), path.join(s.bin, 'grok-chrome'));
+  fs.chmodSync(old, 0o700);
+  write(path.join(s.nm, GROK_HOST), JSON.stringify({ name: 'com.grok.chrome_bridge', path: path.join(old, 'host/host.sh') }));
+  write(path.join(fxnm, GROK_HOST), JSON.stringify({ name: 'com.grok.chrome_bridge', path: path.join(old, 'host/host.sh') }));
+
+  const key = sha(path.join(old, 'key.pem'));
+  const r = sh('install.sh', ['--prefix', s.prefix, '--nm-dir', s.nm, '--firefox-nm-dir', fxnm, '--node', process.execPath], s.env);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.match(r.out, new RegExp('^Migrated ' + old + ' -> ' + s.prefix + '$', 'm'));
+  assert.equal(exists(old), false);
+  assert.equal(idOf(r.out), FIXTURE.id);
+  assert.equal(sha(path.join(s.prefix, 'key.pem')), key);
+  assert.equal(exists(path.join(s.nm, GROK_HOST)), false);
+  assert.equal(exists(path.join(fxnm, GROK_HOST)), false);
+  assert.equal(readJson(path.join(s.nm, NEW_HOST)).name, 'com.tabpilot.bridge');
+  assert.equal(readJson(path.join(fxnm, NEW_HOST)).name, 'com.tabpilot.bridge');
+  assert.deepEqual(fs.readdirSync(s.bin), ['tabpilot']);
+  assert.ok(exists(path.join(s.prefix, '.tabpilot-install')));
+  assert.equal(exists(path.join(s.prefix, GROK_MARKER)), false);
+  assert.equal(exists(path.join(s.prefix, 'extension', GROK_EXT_MARKER)), false);
+  assert.equal(exists(path.join(s.prefix, 'firefox-extension', GROK_EXT_MARKER)), false);
+});
+
 test('legacy env names are a quiet fallback only', () => {
-  assert.equal(getEnv({ ED_JSON: '1' }, 'GROK_CHROME_JSON'), '1');
-  assert.equal(getEnv({ ED_FORCE: '1', GROK_CHROME_FORCE: '0' }, 'GROK_CHROME_FORCE'), '0');
+  assert.equal(getEnv({ GROK_CHROME_JSON: '1' }, 'TABPILOT_JSON'), '1');
+  assert.equal(getEnv({ ED_JSON: '1' }, 'TABPILOT_JSON'), '1');
+  assert.equal(getEnv({ GROK_CHROME_FORCE: '1', TABPILOT_FORCE: '0' }, 'TABPILOT_FORCE'), '0');
+  assert.equal(getEnv({ ED_FORCE: '1', GROK_CHROME_FORCE: '0' }, 'TABPILOT_FORCE'), '0');
+  assert.equal(getEnv({ GROK_CHROME_NO_OVERLAY: '1' }, 'TABPILOT_NO_OVERLAY'), '1');
+  assert.equal(resolveHome({ GROK_CHROME_HOME: '/g' }), '/g');
   assert.equal(resolveHome({ ED_CHROME_HOME: '/b' }), '/b');
-  assert.equal(resolveHome({ GROK_CHROME_HOME: '/a', ED_CHROME_HOME: '/b' }), '/a');
-  assert.equal(getEnv({}, 'GROK_CHROME_JSON'), undefined);
+  assert.equal(resolveHome({ TABPILOT_HOME: '/a', GROK_CHROME_HOME: '/g', ED_CHROME_HOME: '/b' }), '/a');
+  assert.equal(getEnv({}, 'TABPILOT_JSON'), undefined);
 });

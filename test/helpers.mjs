@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 import { LEGACY_ENV } from '../host/protocol.mjs';
 
-// process.env with every GROK_CHROME_* variable (and its legacy name) cleared, plus `extra`.
+// process.env with every TABPILOT_* variable (and its legacy names) cleared, plus `extra`.
 export function cleanEnv(extra = {}) {
   const env = Object.assign({}, process.env, { NODE: '', XDG_CONFIG_HOME: '' });
-  for (const k of Object.keys(env)) if (k.startsWith('GROK_CHROME_')) env[k] = '';
-  for (const k of Object.values(LEGACY_ENV)) env[k] = '';
+  for (const k of Object.keys(env)) if (k.startsWith('TABPILOT_')) env[k] = '';
+  for (const v of Object.values(LEGACY_ENV)) for (const k of Array.isArray(v) ? v : [v]) env[k] = '';
   return Object.assign(env, extra);
 }
 
@@ -78,7 +78,7 @@ export function sandbox(t) {
   const d = tmpDir(t);
   const home = path.join(d, 'home');
   fs.mkdirSync(home);
-  const s = { d, home, prefix: path.join(home, '.grok-chrome'), nm: path.join(d, 'nm'), bin: path.join(d, 'bin'), env: { HOME: home } };
+  const s = { d, home, prefix: path.join(home, '.tabpilot'), nm: path.join(d, 'nm'), bin: path.join(d, 'bin'), env: { HOME: home } };
   s.install = (...extra) => sh('install.sh', ['--prefix', s.prefix, '--nm-dir', s.nm, '--node', process.execPath, ...extra], s.env);
   s.uninstall = (...extra) => sh('uninstall.sh', ['--prefix', s.prefix, '--nm-dir', s.nm, ...extra], s.env);
   return s;

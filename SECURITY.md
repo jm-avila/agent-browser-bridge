@@ -1,6 +1,6 @@
 # Security
 
-Grok Bot Extension gives a local program control of a signed-in browser. This page says what it protects against and what it doesn't.
+TabPilot (agent-browser-bridge) gives a local program control of a signed-in browser. This page says what it protects against and what it doesn't.
 
 ## Threat model
 
@@ -8,7 +8,7 @@ Grok Bot Extension gives a local program control of a signed-in browser. This pa
 
 - **Other users on the machine.** The socket is mode 600 inside a mode 700 directory owned by you. The host refuses a home directory that is a symlink or owned by someone else.
 - **The network.** Nothing listens on a TCP port.
-- **Other extensions and web pages.** Chrome launches the native host only for your extension ID (`allowed_origins`). The ID comes from your own `key.pem`. Firefox launches it only for the add-on ID `grok-bot-extension@grok-chrome.local` (`allowed_extensions`); Firefox add-on IDs are not tied to a key, so on Firefox this relies on which add-ons you install (the ID is reserved only once someone signs it on addons.mozilla.org).
+- **Other extensions and web pages.** Chrome launches the native host only for your extension ID (`allowed_origins`). The ID comes from your own `key.pem`. Firefox launches it only for the add-on ID `tabpilot@tabpilot.local` (`allowed_extensions`); Firefox add-on IDs are not tied to a key, so on Firefox this relies on which add-ons you install (the ID is reserved only once someone signs it on addons.mozilla.org).
 - **Accidental use of your own tabs.** By default the extension only reads or acts on tabs the agent opened with `open`. Other tabs need an explicit `force` flag on each request. The extension enforces this, not the CLI.
 - **A runaway agent.** Cancel on Chrome's debugging bar, or the toolbar button (Firefox: the toolbar button), pauses the bridge until you resume it. The pause is stored in `chrome.storage.session`, so it survives service-worker restarts.
 - **Installer mistakes.** install.sh and uninstall.sh refuse `/`, `$HOME`, shallow paths and directories without their marker. They only delete files they created.
@@ -25,4 +25,4 @@ Grok Bot Extension gives a local program control of a signed-in browser. This pa
 
 ## Reporting a vulnerability
 
-Please report it privately through [GitHub security advisories](https://github.com/jm-avila/grok-bot-extension/security/advisories/new) for this repository, not in a public issue. Include the version (`grok-chrome status`), OS, browser and steps to reproduce. You'll get an answer as soon as possible.
+Please report it privately through [GitHub security advisories](https://github.com/jm-avila/agent-browser-bridge/security/advisories/new) for this repository, not in a public issue. Include the version (`tabpilot status`), OS, browser and steps to reproduce. You'll get an answer as soon as possible.

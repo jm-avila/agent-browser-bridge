@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Grok Bot Extension",
+  "name": "TabPilot",
   "version": "0.4.1",
   "description": "Lets a local AI agent drive this browser through a native messaging host on this computer.",
   "minimum_chrome_version": "120",
@@ -23,7 +23,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "Grok Bot Extension",
+    "default_title": "TabPilot",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

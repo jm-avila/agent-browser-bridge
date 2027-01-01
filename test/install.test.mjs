@@ -19,22 +19,22 @@ test('installs, is idempotent (same ID), and lays out the runtime safely', (t) =
 
   assert.equal(mode(s.prefix), 0o700);
   assert.equal(mode(path.join(s.prefix, 'key.pem')), 0o600);
-  assert.ok(fs.existsSync(path.join(s.prefix, '.grok-chrome-install')));
-  assert.match(fs.readFileSync(path.join(s.prefix, '.grok-chrome-install'), 'utf8'), new RegExp('link_dir=' + s.bin));
+  assert.ok(fs.existsSync(path.join(s.prefix, '.tabpilot-install')));
+  assert.match(fs.readFileSync(path.join(s.prefix, '.tabpilot-install'), 'utf8'), new RegExp('link_dir=' + s.bin));
   const ext = path.join(s.prefix, 'extension');
   assert.equal(mode(ext), 0o755);
   const m = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'), 'utf8'));
   assert.ok(m.key);
-  assert.equal(m.name, 'Grok Bot Extension');
+  assert.equal(m.name, 'TabPilot');
   assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8')).key, undefined, 'repo manifest untouched');
-  const hm = JSON.parse(fs.readFileSync(path.join(s.nm, 'com.grok.chrome_bridge.json'), 'utf8'));
+  const hm = JSON.parse(fs.readFileSync(path.join(s.nm, 'com.tabpilot.bridge.json'), 'utf8'));
   assert.deepEqual(hm.allowed_origins, ['chrome-extension://' + id + '/']);
   assert.equal(hm.path, path.join(s.prefix, 'host/host.sh'));
-  assert.equal(fs.realpathSync(path.join(s.bin, 'grok-chrome')), fs.realpathSync(path.join(s.prefix, 'bin/grok-chrome')));
-  assert.deepEqual(fs.readdirSync(s.bin), ['grok-chrome'], 'a single command name');
+  assert.equal(fs.realpathSync(path.join(s.bin, 'tabpilot')), fs.realpathSync(path.join(s.prefix, 'bin/tabpilot')));
+  assert.deepEqual(fs.readdirSync(s.bin), ['tabpilot'], 'a single command name');
 
   // The installed CLI works and reports "not connected" (exit 2) with no host running.
-  const st = spawnSync(path.join(s.bin, 'grok-chrome'), ['status'], { encoding: 'utf8' });
+  const st = spawnSync(path.join(s.bin, 'tabpilot'), ['status'], { encoding: 'utf8' });
   assert.equal(st.status, 2, st.stderr);
 });
 
@@ -85,11 +85,11 @@ test('refuses the repo extension folder and a prefix inside the checkout (P0-5)'
 test('refuses to overwrite an unrelated file in the --link dir', (t) => {
   const s = sandbox(t);
   fs.mkdirSync(s.bin);
-  fs.writeFileSync(path.join(s.bin, 'grok-chrome'), '#!/bin/sh\necho mine\n');
+  fs.writeFileSync(path.join(s.bin, 'tabpilot'), '#!/bin/sh\necho mine\n');
   const r = s.install('--link', s.bin);
   assert.notEqual(r.code, 0);
   assert.match(r.err, /not a link to this install/);
-  assert.equal(fs.readFileSync(path.join(s.bin, 'grok-chrome'), 'utf8'), '#!/bin/sh\necho mine\n');
+  assert.equal(fs.readFileSync(path.join(s.bin, 'tabpilot'), 'utf8'), '#!/bin/sh\necho mine\n');
 });
 
 test('a custom --extension-dir: empty dir accepted, mode kept; uninstall removes only listed files', (t) => {
@@ -112,17 +112,17 @@ test('uninstall removes only its own host manifest and keeps the key; --purge re
   assert.equal(s.install('--link', s.bin).code, 0);
   const foreign = path.join(s.d, 'nm2');
   fs.mkdirSync(foreign);
-  fs.writeFileSync(path.join(foreign, 'com.grok.chrome_bridge.json'), JSON.stringify({ path: '/someone/else/host/host.sh' }));
+  fs.writeFileSync(path.join(foreign, 'com.tabpilot.bridge.json'), JSON.stringify({ path: '/someone/else/host/host.sh' }));
   fs.writeFileSync(path.join(s.prefix, 'shots', 'a.png'), 'x');
 
   const u = sh('uninstall.sh', ['--prefix', s.prefix, '--nm-dir', s.nm, '--nm-dir', foreign], s.env);
   assert.equal(u.code, 0, u.err);
-  assert.equal(fs.existsSync(path.join(s.nm, 'com.grok.chrome_bridge.json')), false);
-  assert.ok(fs.existsSync(path.join(foreign, 'com.grok.chrome_bridge.json')), 'foreign manifest kept');
+  assert.equal(fs.existsSync(path.join(s.nm, 'com.tabpilot.bridge.json')), false);
+  assert.ok(fs.existsSync(path.join(foreign, 'com.tabpilot.bridge.json')), 'foreign manifest kept');
   assert.ok(fs.existsSync(path.join(s.prefix, 'key.pem')));
   assert.ok(fs.existsSync(path.join(s.prefix, 'shots', 'a.png')));
   assert.equal(fs.existsSync(path.join(s.prefix, 'extension')), false);
-  assert.equal(fs.existsSync(path.join(s.bin, 'grok-chrome')), false, 'link removed via the marker');
+  assert.equal(fs.existsSync(path.join(s.bin, 'tabpilot')), false, 'link removed via the marker');
 
   const p = s.uninstall('--purge');
   assert.equal(p.code, 0, p.err);
@@ -136,7 +136,7 @@ test('uninstall --purge refuses $HOME, shallow paths and dirs without the marker
     const r = sh('uninstall.sh', ['--purge', '--prefix', bad, '--nm-dir', s.nm], s.env);
     assert.notEqual(r.code, 0, bad);
   }
-  const r = sh('uninstall.sh', ['--purge', '--nm-dir', s.nm], Object.assign({}, s.env, { GROK_CHROME_HOME: s.home }));
+  const r = sh('uninstall.sh', ['--purge', '--nm-dir', s.nm], Object.assign({}, s.env, { TABPILOT_HOME: s.home }));
   assert.notEqual(r.code, 0);
   const other = path.join(s.d, 'project');
   fs.mkdirSync(path.join(other, 'bin'), { recursive: true });
@@ -176,10 +176,10 @@ test("a clone's extension/ folder (no key) is not mistaken for an install", (t) 
 test('a re-run never overwrites a user file in the link dir remembered by the marker', (t) => {
   const s = sandbox(t);
   assert.equal(s.install('--link', s.bin).code, 0);
-  fs.unlinkSync(path.join(s.bin, 'grok-chrome'));
-  fs.writeFileSync(path.join(s.bin, 'grok-chrome'), 'mine');
+  fs.unlinkSync(path.join(s.bin, 'tabpilot'));
+  fs.writeFileSync(path.join(s.bin, 'tabpilot'), 'mine');
   const r = s.install(); // no --link: link_dir comes from the marker
   assert.equal(r.code, 0, r.err);
-  assert.match(r.err, /left .*grok-chrome alone/);
-  assert.equal(fs.readFileSync(path.join(s.bin, 'grok-chrome'), 'utf8'), 'mine');
+  assert.match(r.err, /left .*tabpilot alone/);
+  assert.equal(fs.readFileSync(path.join(s.bin, 'tabpilot'), 'utf8'), 'mine');
 });

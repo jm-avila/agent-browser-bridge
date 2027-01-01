@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Grok Bot Extension installer for macOS and Linux. Idempotent: safe to re-run (keeps your key, so the extension ID stays the same).
+# TabPilot (agent-browser-bridge) installer for macOS and Linux. Idempotent: safe to re-run (keeps your key, so the extension ID stays the same).
 #
-#   ./install.sh                       # install to ~/.grok-chrome, register with Chrome (+ Brave/Edge/Chromium/Vivaldi/Beta/Canary if present)
-#   ./install.sh --prefix DIR          # install somewhere else (same as GROK_CHROME_HOME=DIR)
+#   ./install.sh                       # install to ~/.tabpilot, register with Chrome (+ Brave/Edge/Chromium/Vivaldi/Beta/Canary if present)
+#   ./install.sh --prefix DIR          # install somewhere else (same as TABPILOT_HOME=DIR)
 #   ./install.sh --extension-dir DIR   # put the loadable extension in DIR (new or empty) instead of PREFIX/extension
 #   ./install.sh --nm-dir DIR          # write the native host manifest only to DIR (repeatable; testing/custom browsers)
-#   ./install.sh --link DIR            # also symlink grok-chrome into DIR (e.g. ~/.local/bin)
+#   ./install.sh --link DIR            # also symlink tabpilot into DIR (e.g. ~/.local/bin)
 #   ./install.sh --node /path/to/node  # use this node binary (absolute path, 18+)
 #   ./install.sh --migrate-from DIR    # move a previous install from DIR into PREFIX (found automatically by default)
 #   ./install.sh --firefox             # also set up Firefox: add-on folder (PREFIX/firefox-extension) + Firefox host manifest
@@ -16,22 +16,23 @@
 set -euo pipefail
 
 VERSION=0.4.1
-HOST_NAME=com.grok.chrome_bridge
-CLI_NAME=grok-chrome
-MARKER=.grok-chrome-install
-EXT_MARKER=.grok-chrome-extension
-# Legacy (pre-0.3) names: used only to find, recognise and migrate an older install.
-LEGACY_HOME="${ED_CHROME_HOME:-$HOME/.ed-chrome}"
-LEGACY_MARKER=.ed-bridge-install
-LEGACY_EXT_MARKER=.ed-bridge-extension
-LEGACY_HOST_NAME=com.ed.chrome_bridge
-LEGACY_CLI_NAMES="ed-chrome grok-bridge"
-LEGACY_EXT_NAMES='"name": "(Ed Bridge|Grok Bot Extension)"'
-# Everything an earlier layout could have at the top of its install dir (hand-built 0.1, 0.1, 0.2, uninstall leftovers).
-LEGACY_TOP="key.pem pub.der extension-id.txt host.log host.log.1 bridge.sock shots host cli tools bin extension cli.mjs setup.mjs gen-manifests.mjs ed-chrome README.md test.png $LEGACY_MARKER"
+HOST_NAME=com.tabpilot.bridge
+CLI_NAME=tabpilot
+MARKER=.tabpilot-install
+EXT_MARKER=.tabpilot-extension
+# Legacy (pre-rename) names: used only to find, recognise and migrate an older install.
+LEGACY_GROK_HOME="${GROK_CHROME_HOME:-$HOME/.grok-chrome}"
+LEGACY_ED_HOME="${ED_CHROME_HOME:-$HOME/.ed-chrome}"
+LEGACY_MARKERS=".grok-chrome-install .ed-bridge-install"
+LEGACY_EXT_MARKERS=".grok-chrome-extension .ed-bridge-extension"
+LEGACY_HOST_NAMES="com.grok.chrome_bridge com.ed.chrome_bridge"
+LEGACY_CLI_NAMES="grok-chrome ed-chrome grok-bridge"
+LEGACY_EXT_NAMES='"name": "(Ed Bridge|Grok Bot Extension|TabPilot)"'
+# Everything an earlier layout could have at the top of its install dir (hand-built 0.1, 0.1, 0.2, 0.3-0.4, uninstall leftovers).
+LEGACY_TOP="key.pem pub.der extension-id.txt host.log host.log.1 bridge.sock shots host cli tools bin extension firefox-extension cli.mjs setup.mjs gen-manifests.mjs ed-chrome README.md test.png $LEGACY_MARKERS"
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-PREFIX="${GROK_CHROME_HOME:-$HOME/.grok-chrome}"
+PREFIX="${TABPILOT_HOME:-$HOME/.tabpilot}"
 EXT_DIR=""
 NM_LIST=""
 LINK_DIR=""
@@ -74,8 +75,8 @@ HOME_C="$(canon "$HOME")"
 check_safe() {
   local label="$1" d="$2" n
   n="$(printf '%s' "$d" | tr -cd '/' | wc -c | tr -d ' ')"
-  if [ "$d" = "/" ] || [ "$n" -lt 2 ]; then die "$label $d is too shallow; use a dedicated directory such as \$HOME/.grok-chrome"; fi
-  [ "$d" != "$HOME_C" ] || die "$label must not be your home directory; use a dedicated directory such as $HOME/.grok-chrome"
+  if [ "$d" = "/" ] || [ "$n" -lt 2 ]; then die "$label $d is too shallow; use a dedicated directory such as \$HOME/.tabpilot"; fi
+  [ "$d" != "$HOME_C" ] || die "$label must not be your home directory; use a dedicated directory such as $HOME/.tabpilot"
   case "$HOME_C/" in "$d"/*) die "$label $d contains your home directory" ;; esac
   case "$d/" in "$SRC"/*) die "$label $d is inside the source checkout ($SRC); install outside it so git pull keeps working" ;; esac
   case "$SRC/" in "$d"/*) die "$label $d contains the source checkout ($SRC)" ;; esac
@@ -92,14 +93,19 @@ is_legacy_layout() {
 }
 # An install from this version or an earlier one (marker, generated host.sh, or a marker-less earlier layout).
 is_ours_prefix() {
-  [ -f "$1/$MARKER" ] || [ -f "$1/$LEGACY_MARKER" ] || is_legacy_layout "$1" ||
+  local m
+  if [ -f "$1/$MARKER" ]; then return 0; fi
+  for m in $LEGACY_MARKERS; do if [ -f "$1/$m" ]; then return 0; fi; done
+  is_legacy_layout "$1" ||
     { [ -f "$1/host/host.sh" ] && grep -q '^# Generated by .*install\.sh' "$1/host/host.sh"; }
 }
 # Installed copies carry an injected "key" (ours, when key.pem exists); the repo's own extension/ never does,
 # so an old clone is not mistaken for one.
 OUR_KEY=""
 is_ours_ext() {
-  if [ -f "$1/$EXT_MARKER" ] || [ -f "$1/$LEGACY_EXT_MARKER" ]; then return 0; fi
+  local m
+  if [ -f "$1/$EXT_MARKER" ]; then return 0; fi
+  for m in $LEGACY_EXT_MARKERS; do if [ -f "$1/$m" ]; then return 0; fi; done
   [ -f "$1/background.js" ] && [ -f "$1/manifest.json" ] || return 1
   if [ -n "$OUR_KEY" ]; then grep -qF "\"key\": \"$OUR_KEY\"" "$1/manifest.json"; return; fi
   grep -q '"key":' "$1/manifest.json" && grep -qE "$LEGACY_EXT_NAMES" "$1/manifest.json"
@@ -126,7 +132,7 @@ check_target() {
   [ -d "$d" ] || die "$label $d exists and is not a directory"
   [ -O "$d" ] || die "$label $d is not owned by you"
   if "is_ours_$kind" "$d"; then STATE=ours; return; fi
-  is_empty_dir "$d" || die "$label $d is not empty and is not a Grok Bot Extension install; use a new or empty directory (e.g. $d/grok-bot-extension)"
+  is_empty_dir "$d" || die "$label $d is not empty and is not a TabPilot install; use a new or empty directory (e.g. $d/tabpilot)"
   STATE=empty
 }
 marker_get() { sed -n "s/^$2=//p" "$1" | head -1; }
@@ -168,7 +174,15 @@ NODE_BIN="$(find_node || true)"
 # ---------- previous install: move it to PREFIX? ----------
 PREFIX="$(canon "$PREFIX")"
 check_safe "--prefix" "$PREFIX"
-if [ -n "$MIGRATE_FROM" ]; then LEGACY_HOME="$MIGRATE_FROM"; fi
+if [ -n "$MIGRATE_FROM" ]; then
+  LEGACY_HOME="$MIGRATE_FROM"
+elif [ -d "$LEGACY_GROK_HOME" ] && [ -f "$LEGACY_GROK_HOME/key.pem" ]; then
+  LEGACY_HOME="$LEGACY_GROK_HOME"
+elif [ -d "$LEGACY_ED_HOME" ] && [ -f "$LEGACY_ED_HOME/key.pem" ]; then
+  LEGACY_HOME="$LEGACY_ED_HOME"
+else
+  LEGACY_HOME="$LEGACY_GROK_HOME"
+fi
 LEGACY_HOME="$(canon "$LEGACY_HOME")"
 MIGRATE=0
 if [ "$LEGACY_HOME" != "$PREFIX" ] && [ -d "$LEGACY_HOME" ] && { [ -f "$LEGACY_HOME/key.pem" ] || [ -n "$MIGRATE_FROM" ]; }; then
@@ -188,7 +202,7 @@ fi
 # The directory the previous state lives in right now (before any move).
 if [ "$MIGRATE" = 1 ]; then OLD="$LEGACY_HOME"; PREFIX_STATE=ours; else OLD="$PREFIX"; check_target "--prefix" "$PREFIX" prefix; PREFIX_STATE="$STATE"; fi
 OLD_MARKER=""
-for m in "$OLD/$MARKER" "$OLD/$LEGACY_MARKER"; do if [ -f "$m" ]; then OLD_MARKER="$m"; break; fi; done
+for m in "$MARKER" $LEGACY_MARKERS; do if [ -f "$OLD/$m" ]; then OLD_MARKER="$OLD/$m"; break; fi; done
 WAS_LEGACY=0
 if [ "$MIGRATE" = 1 ] || { [ "$PREFIX_STATE" = ours ] && [ ! -f "$PREFIX/$MARKER" ]; }; then WAS_LEGACY=1; fi
 # Paths remembered in the old marker move with the install.
@@ -305,7 +319,7 @@ cp "$SRC/host/host.mjs" "$SRC/host/protocol.mjs" "$PREFIX/host/"
 cp "$SRC/cli/cli.mjs" "$PREFIX/cli/cli.mjs"
 cp "$SRC/tools/setup.mjs" "$PREFIX/tools/setup.mjs"
 # Files of earlier layouts that this version replaces. Keeps key.pem, pub.der, host.log and shots/.
-for f in cli.mjs setup.mjs gen-manifests.mjs "$LEGACY_MARKER"; do rm_file "$PREFIX/$f"; done
+for f in cli.mjs setup.mjs gen-manifests.mjs $LEGACY_MARKERS; do rm_file "$PREFIX/$f"; done
 for n in $LEGACY_CLI_NAMES; do rm_file "$PREFIX/$n"; rm_file "$PREFIX/bin/$n"; done
 if [ "$WAS_LEGACY" = 1 ]; then
   rm_file "$PREFIX/test.png"
@@ -316,10 +330,10 @@ umask 022
 mkdir -p "$EXT_DIR" # created dirs get 755 from the umask; existing dirs keep their mode
 cp -R "$SRC/extension/." "$EXT_DIR/"
 {
-  echo "# Grok Bot Extension folder. Files installed here (uninstall.sh removes only these):"
+  echo "# TabPilot folder. Files installed here (uninstall.sh removes only these):"
   (cd "$SRC/extension" && find . -type f | sed 's|^\./||' | sort)
 } > "$EXT_DIR/$EXT_MARKER"
-rm_file "$EXT_DIR/$LEGACY_EXT_MARKER"
+for m in $LEGACY_EXT_MARKERS; do rm_file "$EXT_DIR/$m"; done
 FX_ID=""
 if [ "$FIREFOX" = 1 ]; then
   mkdir -p "$FX_DIR"
@@ -327,23 +341,24 @@ if [ "$FIREFOX" = 1 ]; then
   json_field() { printf '%s' "$FX_JSON" | "$NODE_BIN" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s)[process.argv[1]];console.log(Array.isArray(v)?v.join("\n"):v)})' "$1"; }
   FX_ID="$(json_field id)"
   {
-    echo "# Grok Bot Extension folder (Firefox). Files installed here (uninstall.sh removes only these):"
+    echo "# TabPilot folder (Firefox). Files installed here (uninstall.sh removes only these):"
     json_field files
   } > "$FX_DIR/$EXT_MARKER"
+  for m in $LEGACY_EXT_MARKERS; do rm_file "$FX_DIR/$m"; done
 fi
 umask 077
 
 q() { printf '%q' "$1"; }
 cat > "$PREFIX/host/host.sh" <<EOF
 #!/bin/bash
-# Generated by Grok Bot Extension install.sh. Chrome starts native hosts with a minimal PATH, so node is absolute.
-export GROK_CHROME_HOME=$(q "$PREFIX")
+# Generated by TabPilot install.sh. Chrome starts native hosts with a minimal PATH, so node is absolute.
+export TABPILOT_HOME=$(q "$PREFIX")
 exec $(q "$NODE_BIN") $(q "$PREFIX/host/host.mjs") "\$@"
 EOF
 cat > "$PREFIX/bin/$CLI_NAME" <<EOF
 #!/bin/bash
-# Generated by Grok Bot Extension install.sh.
-export GROK_CHROME_HOME=$(q "$PREFIX")
+# Generated by TabPilot install.sh.
+export TABPILOT_HOME=$(q "$PREFIX")
 exec $(q "$NODE_BIN") $(q "$PREFIX/cli/cli.mjs") "\$@"
 EOF
 chmod 700 "$PREFIX/host/host.sh" "$PREFIX/bin/$CLI_NAME"
@@ -351,8 +366,8 @@ chmod 700 "$PREFIX/host/host.sh" "$PREFIX/bin/$CLI_NAME"
 # Remember where things went, so uninstall.sh deletes only what this installer created.
 if [ -z "$LINK_DIR" ]; then LINK_DIR="$MARKER_LINK_DIR"; fi
 cat > "$PREFIX/$MARKER" <<EOF
-# Grok Bot Extension install marker. uninstall.sh refuses directories without it.
-product=grok-bot-extension
+# TabPilot install marker. uninstall.sh refuses directories without it.
+product=tabpilot
 version=$VERSION
 extension_dir=$EXT_DIR
 link_dir=$LINK_DIR
@@ -383,9 +398,13 @@ if [ -n "$EXPECT_ID" ] && [ "$ID" != "$EXPECT_ID" ]; then die "extension ID chan
 
 # Earlier versions registered the host under another name; that registration now points nowhere.
 while IFS= read -r d; do
-  if [ -n "$d" ] && [ -f "$d/$LEGACY_HOST_NAME.json" ]; then rm -f "$d/$LEGACY_HOST_NAME.json"; echo "removed old $d/$LEGACY_HOST_NAME.json"; fi
+  [ -n "$d" ] || continue
+  for hn in $LEGACY_HOST_NAMES; do
+    if [ -f "$d/$hn.json" ]; then rm -f "$d/$hn.json"; echo "removed old $d/$hn.json"; fi
+  done
 done <<EOF
 $CLEAN_LIST
+$FX_NM_LIST
 EOF
 
 if [ -n "$LINK_DIR" ]; then
@@ -403,7 +422,7 @@ if [ -n "$LINK_DIR" ]; then
 fi
 
 echo
-echo "Grok Bot Extension $VERSION installed."
+echo "TabPilot $VERSION installed."
 echo "  node:         $NODE_BIN ($("$NODE_BIN" -v))"
 echo "  runtime:      $PREFIX"
 echo "  CLI:          $PREFIX/bin/$CLI_NAME${LINK_DIR:+ (linked in $LINK_DIR)}"

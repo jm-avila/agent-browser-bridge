@@ -119,7 +119,7 @@ test('build-firefox CLI: --out/--xpi, --print-id, --print-manifest; bad args fai
 
 test('Firefox host manifest: allowed_extensions with the add-on ID, never allowed_origins', () => {
   const m = firefoxHostManifest(GECKO_ID, '/x/host.sh');
-  assert.deepEqual(m, { name: HOST_NAME, description: 'Grok Bot Extension native host', path: '/x/host.sh', type: 'stdio', allowed_extensions: [GECKO_ID] });
+  assert.deepEqual(m, { name: HOST_NAME, description: 'TabPilot native host', path: '/x/host.sh', type: 'stdio', allowed_extensions: [GECKO_ID] });
   assert.match(m.name, /^\w+(\.\w+)*$/, 'a name Firefox accepts');
 });
 
@@ -148,7 +148,7 @@ test('setup.mjs writes Chrome and Firefox host manifests to their own dirs; chec
 
 test('the host names its caller: Chrome origin, or the Firefox add-on ID', () => {
   assert.equal(callerOf(['chrome-extension://abc/']), 'chrome-extension://abc/');
-  assert.equal(callerOf(['/Users/u/Library/Application Support/Mozilla/NativeMessagingHosts/com.grok.chrome_bridge.json', GECKO_ID]), GECKO_ID);
+  assert.equal(callerOf(['/Users/u/Library/Application Support/Mozilla/NativeMessagingHosts/com.tabpilot.bridge.json', GECKO_ID]), GECKO_ID);
   assert.equal(callerOf(['chrome-extension://abc/', '--parent-window=0']), 'chrome-extension://abc/');
   assert.equal(callerOf([]), '?');
 });
@@ -168,13 +168,13 @@ test('install.sh --firefox: add-on folder, Firefox host manifest, marker; re-run
   const m = JSON.parse(fs.readFileSync(path.join(fxDir, 'manifest.json'), 'utf8'));
   assert.deepEqual(m, fx, 'no key injected into the Firefox manifest');
   assert.ok(fs.readFileSync(path.join(fxDir, 'background.js')).equals(fs.readFileSync(path.join(ROOT, 'extension/background.js'))));
-  assert.match(fs.readFileSync(path.join(fxDir, '.grok-chrome-extension'), 'utf8'), /^manifest\.json$/m);
-  const hm = JSON.parse(fs.readFileSync(path.join(fxnm, 'com.grok.chrome_bridge.json'), 'utf8'));
+  assert.match(fs.readFileSync(path.join(fxDir, '.tabpilot-extension'), 'utf8'), /^manifest\.json$/m);
+  const hm = JSON.parse(fs.readFileSync(path.join(fxnm, 'com.tabpilot.bridge.json'), 'utf8'));
   assert.deepEqual([hm.allowed_extensions, hm.path], [[GECKO_ID], path.join(s.prefix, 'host/host.sh')]);
-  const chromeHm = JSON.parse(fs.readFileSync(path.join(s.nm, 'com.grok.chrome_bridge.json'), 'utf8'));
+  const chromeHm = JSON.parse(fs.readFileSync(path.join(s.nm, 'com.tabpilot.bridge.json'), 'utf8'));
   assert.deepEqual(chromeHm.allowed_origins, ['chrome-extension://' + id + '/']);
   assert.ok(JSON.parse(fs.readFileSync(path.join(s.prefix, 'extension/manifest.json'), 'utf8')).key, 'Chrome copy still gets its key');
-  assert.match(fs.readFileSync(path.join(s.prefix, '.grok-chrome-install'), 'utf8'), new RegExp('^firefox_extension_dir=' + fxDir + '$', 'm'));
+  assert.match(fs.readFileSync(path.join(s.prefix, '.tabpilot-install'), 'utf8'), new RegExp('^firefox_extension_dir=' + fxDir + '$', 'm'));
 
   // A re-run rewrites what went missing; same Chrome ID.
   fs.rmSync(fxnm, { recursive: true });
@@ -182,7 +182,7 @@ test('install.sh --firefox: add-on folder, Firefox host manifest, marker; re-run
   const b = s.install('--firefox-nm-dir', fxnm);
   assert.equal(b.code, 0, b.err);
   assert.equal(idOf(b.out), id);
-  assert.ok(fs.existsSync(path.join(fxnm, 'com.grok.chrome_bridge.json')));
+  assert.ok(fs.existsSync(path.join(fxnm, 'com.tabpilot.bridge.json')));
   assert.ok(fs.existsSync(path.join(fxDir, 'manifest.json')));
 
   // Re-run without any Firefox flag: still set up from the marker, host manifest in Firefox's default folder.
@@ -192,7 +192,7 @@ test('install.sh --firefox: add-on folder, Firefox host manifest, marker; re-run
   assert.equal(c.out.match(FX_ID_LINE)[1], GECKO_ID, 'Firefox stays enabled');
   assert.ok(fs.existsSync(path.join(fxDir, 'background.js')), 'add-on rebuilt');
   const def = os.platform() === 'darwin' ? 'Library/Application Support/Mozilla/NativeMessagingHosts' : '.mozilla/native-messaging-hosts';
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.home, def, 'com.grok.chrome_bridge.json'), 'utf8')).allowed_extensions, [GECKO_ID]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.home, def, 'com.tabpilot.bridge.json'), 'utf8')).allowed_extensions, [GECKO_ID]);
 });
 
 test('install.sh: plain installs stay Chrome-only', (t) => {
@@ -201,7 +201,7 @@ test('install.sh: plain installs stay Chrome-only', (t) => {
   assert.equal(r.code, 0, r.err);
   assert.doesNotMatch(r.out, /FIREFOX_/);
   assert.equal(fs.existsSync(path.join(s.prefix, 'firefox-extension')), false);
-  assert.match(fs.readFileSync(path.join(s.prefix, '.grok-chrome-install'), 'utf8'), /^firefox_extension_dir=$/m);
+  assert.match(fs.readFileSync(path.join(s.prefix, '.tabpilot-install'), 'utf8'), /^firefox_extension_dir=$/m);
   for (const p of ['Library/Application Support/Mozilla', '.mozilla']) assert.equal(fs.existsSync(path.join(s.home, p)), false, p);
 });
 
@@ -212,12 +212,12 @@ test("install.sh --firefox without --firefox-nm-dir writes Firefox's own per-use
   const dir = os.platform() === 'darwin'
     ? path.join(s.home, 'Library/Application Support/Mozilla/NativeMessagingHosts')
     : path.join(s.home, '.mozilla/native-messaging-hosts');
-  const hm = JSON.parse(fs.readFileSync(path.join(dir, 'com.grok.chrome_bridge.json'), 'utf8'));
+  const hm = JSON.parse(fs.readFileSync(path.join(dir, 'com.tabpilot.bridge.json'), 'utf8'));
   assert.deepEqual(hm.allowed_extensions, [GECKO_ID]);
   // uninstall finds it there by default (no --nm-dir).
-  const u = spawnSync('bash', [path.join(ROOT, 'uninstall.sh'), '--prefix', s.prefix], { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: s.home, GROK_CHROME_HOME: '' }) });
+  const u = spawnSync('bash', [path.join(ROOT, 'uninstall.sh'), '--prefix', s.prefix], { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: s.home, TABPILOT_HOME: '' }) });
   assert.equal(u.status, 0, u.stderr);
-  assert.equal(fs.existsSync(path.join(dir, 'com.grok.chrome_bridge.json')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'com.tabpilot.bridge.json')), false);
 });
 
 test('install.sh: custom --firefox-extension-dir; refuses unsafe or clashing folders', (t) => {
@@ -258,11 +258,11 @@ test('uninstall.sh removes the Firefox add-on files and only our Firefox host ma
   fs.writeFileSync(path.join(mine, 'notes.txt'), 'user file');
   const foreign = path.join(s.d, 'fxnm2');
   fs.mkdirSync(foreign);
-  fs.writeFileSync(path.join(foreign, 'com.grok.chrome_bridge.json'), JSON.stringify({ path: '/someone/else/host/host.sh', allowed_extensions: ['x@y'] }));
+  fs.writeFileSync(path.join(foreign, 'com.tabpilot.bridge.json'), JSON.stringify({ path: '/someone/else/host/host.sh', allowed_extensions: ['x@y'] }));
   const u = s.uninstall('--nm-dir', fxnm, '--nm-dir', foreign);
   assert.equal(u.code, 0, u.err);
-  assert.equal(fs.existsSync(path.join(fxnm, 'com.grok.chrome_bridge.json')), false);
-  assert.ok(fs.existsSync(path.join(foreign, 'com.grok.chrome_bridge.json')), 'foreign manifest kept');
+  assert.equal(fs.existsSync(path.join(fxnm, 'com.tabpilot.bridge.json')), false);
+  assert.ok(fs.existsSync(path.join(foreign, 'com.tabpilot.bridge.json')), 'foreign manifest kept');
   assert.deepEqual(treeSnapshot(mine), ['notes.txt']);
   assert.match(u.out, /about:addons/);
 });

@@ -1,14 +1,14 @@
-// Grok Bot Extension: shared protocol pieces for the native host and the CLI.
+// TabPilot (agent-browser-bridge): shared protocol pieces for the native host and the CLI.
 // No side effects on import, so tests can load it directly.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
 export const VERSION = '0.4.1';
-// Bumped when host <-> extension messages change. `grok-chrome status` warns on a mismatch
+// Bumped when host <-> extension messages change. `tabpilot status` warns on a mismatch
 // (usually: the extension was not reloaded after an update).
 export const PROTOCOL = 2;
-export const HOST_NAME = 'com.grok.chrome_bridge';
+export const HOST_NAME = 'com.tabpilot.bridge';
 
 // Chrome rejects (and disconnects) host -> extension messages over 1 MB.
 export const MAX_TO_EXTENSION = 1024 * 1024;
@@ -18,11 +18,21 @@ export const MAX_FROM_EXTENSION = 64 * 1024 * 1024;
 export const MAX_CLIENT_LINE = 2 * 1024 * 1024;
 export const LOG_MAX_BYTES = 1024 * 1024;
 
-// Legacy (pre-0.3) env names, read only when the current name is unset or empty.
-export const LEGACY_ENV = { GROK_CHROME_HOME: 'ED_CHROME_HOME', GROK_CHROME_JSON: 'ED_JSON', GROK_CHROME_FORCE: 'ED_FORCE' };
+// Legacy (pre-rename) env names, read only when the current name is unset or empty.
+export const LEGACY_ENV = {
+  TABPILOT_HOME: ['GROK_CHROME_HOME', 'ED_CHROME_HOME'],
+  TABPILOT_JSON: ['GROK_CHROME_JSON', 'ED_JSON'],
+  TABPILOT_FORCE: ['GROK_CHROME_FORCE', 'ED_FORCE'],
+  TABPILOT_NO_OVERLAY: ['GROK_CHROME_NO_OVERLAY'],
+  TABPILOT_STANDBY_RETRY_MS: ['GROK_CHROME_STANDBY_RETRY_MS'],
+};
 export function getEnv(env, name) {
   if (env[name]) return env[name];
-  return (LEGACY_ENV[name] && env[LEGACY_ENV[name]]) || undefined;
+  const fallbacks = LEGACY_ENV[name];
+  if (fallbacks) {
+    for (const k of fallbacks) if (env[k]) return env[k];
+  }
+  return undefined;
 }
 
 // Who started the host, from its arguments. Chrome passes the caller's origin (chrome-extension://ID/);
@@ -32,9 +42,9 @@ export function callerOf(args) {
   return args[0] || '?';
 }
 
-// Home dir: GROK_CHROME_HOME, else ~/.grok-chrome.
+// Home dir: TABPILOT_HOME, else ~/.tabpilot.
 export function resolveHome(env = process.env) {
-  return getEnv(env, 'GROK_CHROME_HOME') || path.join(os.homedir(), '.grok-chrome');
+  return getEnv(env, 'TABPILOT_HOME') || path.join(os.homedir(), '.tabpilot');
 }
 
 // ---- Chrome native messaging framing: 4-byte little-endian length + UTF-8 JSON ----
