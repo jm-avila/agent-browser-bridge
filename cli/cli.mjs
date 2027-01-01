@@ -1,5 +1,5 @@
-// grok-chrome CLI (Grok Bot Extension): talks to the native host over <home>/bridge.sock.
-// Home: $GROK_CHROME_HOME, else ~/.grok-chrome.
+// tabpilot CLI (TabPilot / agent-browser-bridge): talks to the native host over <home>/bridge.sock.
+// Home: $TABPILOT_HOME, else ~/.tabpilot.
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveHome, getEnv, PROTOCOL } from '../host/protocol.mjs';
 
 export const USAGE = [
-  'usage: grok-chrome <command> [flags] [args]',
+  'usage: tabpilot <command> [flags] [args]',
   '  status                           socket up? extension connected? paused?',
   '  tabs                             list tabs: id, window, flags (* active, A opened by the agent), title, url',
   '  open [--id] <url>                open url in a new background tab (--id: print only the tab id)',
@@ -21,10 +21,10 @@ export const USAGE = [
   '  press <tabId> <key>              Enter, Tab, Escape, Backspace, Arrow*, a char; modifiers: Control+a, Shift+Tab, Meta+Enter',
   '  eval <tabId> <js|->              evaluate in the page, awaits promises (- reads the script from stdin)',
   '  screenshot <tabId> [path]        save PNG (mode 600; works on background tabs)',
-  'flags: --force (or GROK_CHROME_FORCE=1) acts on a tab the agent did not open. Only with the user\'s permission.',
+  'flags: --force (or TABPILOT_FORCE=1) acts on a tab the agent did not open. Only with the user\'s permission.',
   '       --  ends flag parsing.',
-  'env:   GROK_CHROME_JSON=1 prints raw JSON results. GROK_CHROME_HOME sets the install dir.',
-  '       GROK_CHROME_NO_OVERLAY=1 hides the on-page cursor, click ripples and "Grok Bot" badge.',
+  'env:   TABPILOT_JSON=1 prints raw JSON results. TABPILOT_HOME sets the install dir.',
+  '       TABPILOT_NO_OVERLAY=1 hides the on-page cursor, click ripples and "TabPilot" badge.',
 ].join('\n');
 
 export class UsageError extends Error {}
@@ -46,7 +46,7 @@ export function parseArgs(argv, { env = {}, readStdin = () => fs.readFileSync(0,
   }
   const need = (n) => { if (a.length < n) throw new UsageError(USAGE); };
   const tab = (v) => {
-    if (!/^\d+$/.test(String(v))) throw new UsageError('tabId must be a non-negative integer (see: grok-chrome tabs), got ' + JSON.stringify(v));
+    if (!/^\d+$/.test(String(v))) throw new UsageError('tabId must be a non-negative integer (see: tabpilot tabs), got ' + JSON.stringify(v));
     return Number(v);
   };
   const textArg = (rest) => (rest.length === 1 && rest[0] === '-') ? readStdin() : rest.join(' ');
@@ -73,18 +73,33 @@ export function parseArgs(argv, { env = {}, readStdin = () => fs.readFileSync(0,
     args.clear = true;
   }
   if (flags.has('--id') && cmd !== 'open') throw new UsageError('--id only applies to open');
-  const force = flags.has('--force') || isOn(getEnv(env, 'GROK_CHROME_FORCE'));
+  const force = flags.has('--force') || isOn(getEnv(env, 'TABPILOT_FORCE'));
   if (force && 'tabId' in args) args.force = true;
-  if (isOn(getEnv(env, 'GROK_CHROME_NO_OVERLAY'))) args.overlay = false;
+  if (isOn(getEnv(env, 'TABPILOT_NO_OVERLAY'))) args.overlay = false;
   return { cmd, args, opts: { idOnly: flags.has('--id'), out: cmd === 'screenshot' ? a[1] : undefined } };
 }
 
+function readInstallMarker(home) {
+  const out = {};
+  try {
+    const text = fs.readFileSync(path.join(home, '.tabpilot-install'), 'utf8');
+    for (const line of text.split('\n')) {
+      const m = line.match(/^([a-z_]+)=(.+)$/);
+      if (m) out[m[1]] = m[2].trim();
+    }
+  } catch (e) { /* missing or unreadable marker: fall back to default paths */ }
+  return out;
+}
+
 export function notConnected(home, sock) {
-  return 'Grok Bot Extension is not connected (no socket at ' + sock + ').\n' +
-    'Enable or reload "Grok Bot Extension" in chrome://extensions (Developer mode -> Load unpacked -> ' +
-    path.join(home, 'extension') + ' or your --extension-dir).\n' +
-    'Firefox: about:debugging -> This Firefox -> Load Temporary Add-on -> ' + path.join(home, 'firefox-extension', 'manifest.json') +
-    ' (or your --firefox-extension-dir).';
+  const marker = readInstallMarker(home);
+  const extDir = marker.extension_dir || path.join(home, 'extension');
+  const fxDir = marker.firefox_extension_dir || path.join(home, 'firefox-extension');
+  return 'TabPilot is not connected (no socket at ' + sock + ').\n' +
+    'Enable or reload "TabPilot" in chrome://extensions (Developer mode -> Load unpacked -> ' +
+    extDir + (marker.extension_dir ? '' : ' or your --extension-dir') + ').\n' +
+    'Firefox: about:debugging -> This Firefox -> Load Temporary Add-on -> ' + path.join(fxDir, 'manifest.json') +
+    (marker.firefox_extension_dir ? '' : ' (or your --firefox-extension-dir)') + '.';
 }
 
 // One request over the socket. Rejects on: no socket, connection close without a reply, bad reply, timeout.
@@ -101,7 +116,7 @@ export function request(sockPath, cmd, args, { timeoutMs = 120000, home = path.d
       sock.destroy();
       if (err) reject(err); else resolve(val);
     };
-    const timer = setTimeout(() => finish(new Error('timed out waiting for the Grok Bot Extension host')), timeoutMs);
+    const timer = setTimeout(() => finish(new Error('timed out waiting for the TabPilot host')), timeoutMs);
     sock.setEncoding('utf8');
     sock.on('connect', () => sock.write(JSON.stringify({ id: 1, cmd, args }) + '\n'));
     sock.on('data', (d) => {
@@ -112,7 +127,7 @@ export function request(sockPath, cmd, args, { timeoutMs = 120000, home = path.d
       try { msg = JSON.parse(buf.slice(0, i)); } catch (e) { finish(new Error('bad reply from the host: ' + buf.slice(0, 200))); return; }
       finish(null, msg);
     });
-    sock.on('close', () => finish(new Error('the host closed the connection without replying (extension reloaded or host restarted?). Run: grok-chrome status')));
+    sock.on('close', () => finish(new Error('the host closed the connection without replying (extension reloaded or host restarted?). Run: tabpilot status')));
     sock.on('error', (e) => {
       if (e.code === 'ENOENT' || e.code === 'ECONNREFUSED') finish(new Error(notConnected(home, sockPath) + '\n(' + e.code + ': stale socket?)'));
       else finish(e);
@@ -137,27 +152,27 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 
   if (r && r.timedOut) process.stderr.write('warning: page still ' + (r.status || 'loading') + ' after the load timeout; continuing\n');
   if (cmd === 'open' && opts.idOnly) { console.log(r.id); return; }
-  if (isOn(getEnv(env, 'GROK_CHROME_JSON')) && cmd !== 'screenshot') { console.log(JSON.stringify(r, null, 2)); return; }
+  if (isOn(getEnv(env, 'TABPILOT_JSON')) && cmd !== 'screenshot') { console.log(JSON.stringify(r, null, 2)); return; }
 
   switch (cmd) {
     case 'status': {
       const h = r.host, x = r.extension;
       console.log('socket: up (' + SOCK + ', host pid ' + h.pid + ', since ' + h.startedAt + ', protocol ' + (h.protocol || 1) + ')');
       if (!x.connected) { console.log('extension: NOT responding (' + x.error + ')'); process.exit(2); }
-      console.log('extension: connected (Grok Bot Extension v' + x.version + ', protocol ' + (x.protocol || 1) +
+      console.log('extension: connected (TabPilot v' + x.version + ', protocol ' + (x.protocol || 1) +
         (x.engine === 'dom' ? ', engine: dom (no debugger API)' : ', debugger attached to ' + (x.attachedTabs || []).length + ' tab(s)') +
         ', agent tabs: ' + (x.agentTabs ? x.agentTabs.length : '?') + ')');
       if (x.browser) console.log('browser: ' + x.browser);
       if (x.hostAccess === false) {
         process.stderr.write('warning: the extension has no access to websites, so it cannot read or drive tabs. Ask the user to click its ' +
-          'toolbar button and allow it (Firefox: about:addons -> Grok Bot Extension -> Permissions).\n');
+          'toolbar button and allow it (Firefox: about:addons -> TabPilot -> Permissions).\n');
       }
       if ((x.protocol || 1) !== (h.protocol || PROTOCOL)) {
         process.stderr.write('warning: extension protocol ' + (x.protocol || 1) + ' != host protocol ' + (h.protocol || PROTOCOL) +
           '. Reload the extension (chrome://extensions, or about:debugging in Firefox) after updating.\n');
       }
       if (x.paused) {
-        console.log('state: PAUSED by the user. Ask them to click the Grok Bot Extension toolbar button to resume.');
+        console.log('state: PAUSED by the user. Ask them to click the TabPilot toolbar button to resume.');
         process.exit(3);
       }
       console.log('state: active');

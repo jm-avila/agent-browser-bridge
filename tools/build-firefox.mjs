@@ -1,4 +1,4 @@
-// Grok Bot Extension: Firefox build.
+// TabPilot: Firefox build.
 // The Firefox add-on is the same background.js and icons as extension/, with a manifest derived from
 // extension/manifest.json, so version, name, icons and permissions can't drift between the two browsers.
 //
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Firefox identifies an add-on by this ID (no key): the native host manifest allows exactly this ID.
-export const GECKO_ID = 'grok-bot-extension@grok-chrome.local';
+export const GECKO_ID = 'tabpilot@tabpilot.local';
 // 140 (ESR): MV3 scripting with world: 'MAIN' (128+), tab groups (139+), data_collection_permissions (140+).
 export const MIN_FIREFOX = '140.0';
 // Chrome-only manifest keys and permissions. Firefox has no debugger API; background.js falls back to scripting.

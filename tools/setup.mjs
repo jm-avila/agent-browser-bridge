@@ -1,4 +1,4 @@
-// Grok Bot Extension setup helper, run by install.sh with an absolute node path.
+// TabPilot setup helper, run by install.sh with an absolute node path.
 // - creates the extension signing key (<home>/key.pem, mode 600) if missing
 // - injects the public key into the copied extension manifest so the extension ID is stable
 // - computes the extension ID the same way Chrome does
@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const HOST_NAME = 'com.grok.chrome_bridge';
+export const HOST_NAME = 'com.tabpilot.bridge';
 
 export function parseArgs(argv) {
   const o = { nmDirs: [], firefoxNmDirs: [] };
@@ -78,7 +78,7 @@ const GECKO_ID_RE = /^([a-zA-Z0-9._-]*@[a-zA-Z0-9._-]+|\{[0-9a-fA-F]{8}-[0-9a-fA
 export function hostManifest(id, hostPath) {
   return {
     name: HOST_NAME,
-    description: 'Grok Bot Extension native host',
+    description: 'TabPilot native host',
     path: hostPath,
     type: 'stdio',
     allowed_origins: ['chrome-extension://' + id + '/'],
@@ -89,7 +89,7 @@ export function hostManifest(id, hostPath) {
 export function firefoxHostManifest(addonId, hostPath) {
   return {
     name: HOST_NAME,
-    description: 'Grok Bot Extension native host',
+    description: 'TabPilot native host',
     path: hostPath,
     type: 'stdio',
     allowed_extensions: [addonId],

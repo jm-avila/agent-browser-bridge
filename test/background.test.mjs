@@ -416,15 +416,15 @@ test('re-attaching after "not attached" clears the old idle timer', async () => 
   assert.equal(idle().length, 1, 'only the new session has a live idle timer');
 });
 
-// ---------- 0.4.0: "Grok Bot" tab group ----------
+// ---------- 0.4.0: "TabPilot" tab group ----------
 
-test('open puts the tab into a new cyan "Grok Bot" group, and later tabs join it', async () => {
+test('open puts the tab into a new cyan "TabPilot" group, and later tabs join it', async () => {
   const h = load({ tabGroups: true });
   const a = (await h.send('open', { url: 'https://example.com/' })).result.id;
   const b = (await h.send('open', { url: 'https://example.org/' })).result.id;
   assert.equal(h.groups.size, 1);
   const [g] = [...h.groups.values()];
-  assert.deepEqual([g.title, g.color, g.collapsed], ['Grok Bot', 'cyan', false]);
+  assert.deepEqual([g.title, g.color, g.collapsed], ['TabPilot', 'cyan', false]);
   assert.equal(h.tabs.get(a).groupId, g.id);
   assert.equal(h.tabs.get(b).groupId, g.id);
 });
@@ -437,9 +437,9 @@ test('concurrent opens in one window still make a single group', async () => {
   assert.equal(new Set(rs.map((r) => h.tabs.get(r.result.id).groupId)).size, 1);
 });
 
-test('an existing "Grok Bot" group (e.g. after a service-worker restart) is reused', async () => {
+test('an existing "TabPilot" group (e.g. after a service-worker restart) is reused', async () => {
   const h = load({ tabGroups: true });
-  h.groups.set(42, { id: 42, windowId: 1, title: 'Grok Bot', color: 'cyan', collapsed: false });
+  h.groups.set(42, { id: 42, windowId: 1, title: 'TabPilot', color: 'cyan', collapsed: false });
   h.groups.set(43, { id: 43, windowId: 1, title: 'Work', color: 'red', collapsed: false });
   const tab = (await h.send('open', { url: 'https://example.com/' })).result.id;
   assert.equal(h.tabs.get(tab).groupId, 42);
@@ -511,7 +511,7 @@ test('open shows the overlay badge; read commands label it', async () => {
   assert.deepEqual(h.overlayOps().map((o) => o.kind + ':' + o.label), ['show:Ready', 'show:Reading page', 'show:Scanning page']);
 });
 
-test('overlay: false (GROK_CHROME_NO_OVERLAY) injects nothing', async () => {
+test('overlay: false (TABPILOT_NO_OVERLAY) injects nothing', async () => {
   const h = load();
   const tab = (await h.send('open', { url: 'https://example.com/', overlay: false })).result.id;
   for (const [cmd, a] of [['click', { selector: 'button' }], ['type', { selector: '#q', text: 'x' }], ['text', {}], ['screenshot', {}]]) {
@@ -551,8 +551,8 @@ test('pausing removes the overlay and it fades out on its own when idle', async 
 test('overlay page script: isolated, hidden from assistive tech and never clickable', () => {
   const h = load();
   const src = h.get('pageOverlay').toString();
-  for (const s of ["'__grok_chrome_overlay__'", "'aria-hidden', 'true'", "'data-grok-chrome-overlay', '1'", "'pointer-events': 'none'", "'z-index': '2147483647'",
-    "attachShadow({ mode: 'closed' })", 'cubic-bezier(0.22, 1, 0.36, 1)', 'rgba(56,189,248,.45)', "'Grok Bot'", 'prefers-reduced-motion']) {
+  for (const s of ["'__tabpilot_overlay__'", "'aria-hidden', 'true'", "'data-tabpilot-overlay', '1'", "'pointer-events': 'none'", "'z-index': '2147483647'",
+    "attachShadow({ mode: 'closed' })", 'cubic-bezier(0.22, 1, 0.36, 1)', 'rgba(56,189,248,.45)', "'TabPilot'", 'prefers-reduced-motion']) {
     assert.ok(src.includes(s), 'pageOverlay has ' + s);
   }
   assert.ok(!/innerHTML/.test(src), 'no innerHTML (Trusted Types pages)');
@@ -563,9 +563,9 @@ test('snapshot skips the overlay; text reads body only', () => {
   const mk = (tag, name, inOverlay) => ({
     tagName: tag.toUpperCase(), type: '', id: '', href: '', innerText: name, nodeType: 1, parentElement: null,
     getAttribute: () => null, getBoundingClientRect: () => ({ width: 10, height: 10, top: 0, left: 0, bottom: 10, right: 10 }),
-    closest: (s) => (inOverlay && s === '[data-grok-chrome-overlay]' ? {} : null),
+    closest: (s) => (inOverlay && s === '[data-tabpilot-overlay]' ? {} : null),
   });
-  const els = [mk('button', 'Pay', false), mk('div', 'Grok Bot', true), mk('a', 'Home', false)];
+  const els = [mk('button', 'Pay', false), mk('div', 'TabPilot', true), mk('a', 'Home', false)];
   Object.assign(h.ctx, {
     document: { querySelectorAll: () => els, documentElement: {}, title: 'T', body: { innerText: 'page text' } },
     location: { href: 'https://x/' }, innerHeight: 800, innerWidth: 1200,
@@ -578,7 +578,7 @@ test('snapshot skips the overlay; text reads body only', () => {
 
 // ---------- 0.4.0 review: tab group edge cases ----------
 
-test('a tab dragged to another window gets that window\'s own "Grok Bot" group', async () => {
+test('a tab dragged to another window gets that window\'s own "TabPilot" group', async () => {
   const h = load({ tabGroups: true });
   const tab = (await h.send('open', { url: 'https://example.com/' })).result.id;
   const first = h.tabs.get(tab).groupId;
@@ -587,7 +587,7 @@ test('a tab dragged to another window gets that window\'s own "Grok Bot" group',
   await sleep(20);
   const g = h.groups.get(h.tabs.get(tab).groupId);
   assert.notEqual(g.id, first, 'not pulled back into the first window\'s group');
-  assert.deepEqual([g.windowId, g.title, g.color], [2, 'Grok Bot', 'cyan']);
+  assert.deepEqual([g.windowId, g.title, g.color], [2, 'TabPilot', 'cyan']);
 });
 
 test('a pinned agent tab is not grouped (grouping would unpin it)', async () => {
@@ -613,7 +613,7 @@ test('a grouping call that never answers neither hangs open nor blocks the next 
   h.chrome.tabs.group = group;
   const r2 = await h.send('open', { url: 'https://example.org/' });
   assert.equal(r2.ok, true, r2.error);
-  assert.equal(h.groups.get(h.tabs.get(r2.result.id).groupId).title, 'Grok Bot');
+  assert.equal(h.groups.get(h.tabs.get(r2.result.id).groupId).title, 'TabPilot');
 });
 
 test('if the new group cannot be titled, no untitled group is left behind', async () => {
@@ -627,7 +627,7 @@ test('if the new group cannot be titled, no untitled group is left behind', asyn
   h.chrome.tabGroups.update = update;
   assert.equal((await h.send('eval', { tabId: a.result.id, js: '1' })).ok, true); // the next command tries again
   await sleep(20);
-  assert.deepEqual([...h.groups.values()].map((g) => g.title), ['Grok Bot']);
+  assert.deepEqual([...h.groups.values()].map((g) => g.title), ['TabPilot']);
   assert.notEqual(h.tabs.get(a.result.id).groupId, -1);
 });
 
@@ -751,7 +751,7 @@ function fakePage(h, { reduce = false, hidden = false } = {}) {
   const targets = {};
   const page = {
     html, animations, targets, Node,
-    hosts: () => html.children.filter((c) => c.attrs['data-grok-chrome-overlay'] === '1'),
+    hosts: () => html.children.filter((c) => c.attrs['data-tabpilot-overlay'] === '1'),
     part: (cls) => html.all().find((n) => n.classList.contains(cls)),
     parts: (cls) => html.all().filter((n) => n.classList.contains(cls)),
     cursorAnims: () => animations.filter((a) => a.target.classList.contains('cursor')),
@@ -793,7 +793,7 @@ test('overlay page: one inert host on <html>, reused; a stale host from an earli
   const h2 = load();
   const page2 = fakePage(h2);
   const stale = new page2.Node('div');
-  stale.id = '__grok_chrome_overlay__';
+  stale.id = '__tabpilot_overlay__';
   page2.html.appendChild(stale);
   page2.op({ kind: 'show', label: 'Ready' });
   assert.equal(stale.parent, null, 'stale host removed');
@@ -807,7 +807,7 @@ test('overlay page: remove, conceal and reveal never build an overlay, and clear
   for (const kind of ['remove', 'conceal', 'reveal']) assert.equal(page.op({ kind }), 0);
   assert.equal(page.html.children.length, 0);
   const stale = new page.Node('div');
-  stale.id = '__grok_chrome_overlay__';
+  stale.id = '__tabpilot_overlay__';
   page.html.appendChild(stale);
   page.op({ kind: 'conceal' });
   assert.equal(page.html.children.length, 0);
@@ -947,14 +947,14 @@ test('overlay page: fades out on remove, and removes itself if the extension nev
   page.op({ kind: 'show', label: 'Ready' });
   const first = page.hosts()[0];
   page.op({ kind: 'remove' });
-  assert.equal(first.id, '__grok_chrome_overlay__-closing');
+  assert.equal(first.id, '__tabpilot_overlay__-closing');
   const fade = page.animations.at(-1);
   assert.deepEqual([fade.frames[0].opacity, fade.frames[1].opacity, fade.opts.fill], [1, 0, 'forwards']);
   page.op({ kind: 'show', label: 'Ready' }); // a new command during the fade gets a fresh overlay
   assert.equal(page.hosts().length, 2);
   fade.finish();
   await sleep(0);
-  assert.deepEqual(page.hosts().map((x) => x.id), ['__grok_chrome_overlay__']);
+  assert.deepEqual(page.hosts().map((x) => x.id), ['__tabpilot_overlay__']);
 
   const live = () => h.timers.filter((t) => t.ms === 60000 && !t.cleared);
   assert.equal(live().length, 1, 'one self-removal timer, however many commands ran');
@@ -1065,7 +1065,7 @@ test('Firefox: the native host error comes from port.error', async () => {
   const h = load({ firefox: true });
   await h.ready();
   const p = h.port();
-  p.error = { message: 'No such native application com.grok.chrome_bridge' };
+  p.error = { message: 'No such native application com.tabpilot.bridge' };
   p.onDisconnect.fire(p);
   assert.equal(h.badge.text, '!');
   assert.match(h.badge.title, /No such native application/);
@@ -1282,4 +1282,15 @@ test('Firefox page: pageEval returns values like Runtime.evaluate with returnByV
   assert.deepEqual(await ev('throw new TypeError("boom")'), { error: 'TypeError: boom' });
   assert.deepEqual(await ev('Promise.reject(new Error("late"))'), { error: 'Error: late' });
   assert.deepEqual(await ev('throw "str"'), { error: 'str' });
+});
+
+test('host ping touches chrome.runtime.getPlatformInfo and replies pong to keep MV3 SW alive', async () => {
+  const h = load();
+  let platformCalls = 0;
+  h.chrome.runtime.getPlatformInfo = (cb) => { platformCalls++; if (cb) cb({ os: 'mac' }); };
+  const before = h.posted.length;
+  h.ports[0].onMessage.fire({ type: 'ping' });
+  await sleep(0);
+  assert.equal(platformCalls, 1);
+  assert.deepEqual(plain(h.posted.slice(before)), [{ type: 'pong' }]);
 });

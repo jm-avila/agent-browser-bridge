@@ -1,5 +1,5 @@
 {
-  "name": "grok-bot-extension",
+  "name": "agent-browser-bridge",
   "version": "0.4.1",
   "private": true,
   "description": "Let a local AI agent drive your everyday, signed-in Chrome or Firefox.",
@@ -7,7 +7,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jm-avila/grok-bot-extension.git"
+    "url": "git+https://github.com/jm-avila/agent-browser-bridge.git"
   },
   "engines": {
     "node": ">=18"
@@ -15,6 +15,6 @@
   "scripts": {
     "test": "node --test test/",
     "check": "for f in host/*.mjs cli/*.mjs tools/*.mjs extension/*.js test/*.mjs; do node --check \"$f\" || exit 1; done && bash -n install.sh uninstall.sh && node -e \"if (JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8')).key) { console.error('extension/manifest.json must not contain a key'); process.exit(1) }\" && node tools/build-firefox.mjs --print-manifest > /dev/null",
-    "build:firefox": "node tools/build-firefox.mjs --out dist/firefox --xpi dist/grok-bot-extension-firefox.xpi"
+    "build:firefox": "node tools/build-firefox.mjs --out dist/firefox --xpi dist/tabpilot-firefox.xpi"
   }
 }

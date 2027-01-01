@@ -1,11 +1,11 @@
-// Grok Bot Extension native messaging host:
-// browser stdio (Chrome or Firefox, length-prefixed JSON) <-> Unix socket ($GROK_CHROME_HOME, default ~/.grok-chrome).
+// TabPilot native messaging host:
+// browser stdio (Chrome or Firefox, length-prefixed JSON) <-> Unix socket ($TABPILOT_HOME, default ~/.tabpilot).
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PROTOCOL, VERSION, encodeFrame, FrameDecoder, LineDecoder, validateRequest, resolveHome, secureDir, rotateLog, callerOf,
+  PROTOCOL, VERSION, encodeFrame, FrameDecoder, LineDecoder, validateRequest, resolveHome, getEnv, secureDir, rotateLog, callerOf,
 } from './protocol.mjs';
 
 const REQ_TIMEOUT_MS = 90000;
@@ -15,7 +15,7 @@ export function main() {
   const DIR = resolveHome(process.env);
   const SOCK = path.join(DIR, 'bridge.sock');
   const LOG = path.join(DIR, 'host.log');
-  const STANDBY_MS = Number(process.env.GROK_CHROME_STANDBY_RETRY_MS) || 5000;
+  const STANDBY_MS = Number(getEnv(process.env, 'TABPILOT_STANDBY_RETRY_MS')) || 5000;
   const startedAt = new Date().toISOString();
   const origin = callerOf(process.argv.slice(2));
 
@@ -57,7 +57,7 @@ export function main() {
       } catch (e) {}
       return;
     }
-    if (msg.type === 'ping') return;
+    if (msg.type === 'ping' || msg.type === 'pong') return;
     if (msg.id == null) return;
     const p = pending.get(msg.id);
     if (!p) return;

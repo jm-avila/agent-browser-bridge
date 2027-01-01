@@ -39,7 +39,7 @@ async function fakeHost(t, handler) {
 function cli(home, args, { env = {}, input } = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'cli/cli.mjs'), ...args], {
-      env: cleanEnv(Object.assign({ GROK_CHROME_HOME: home }, env)),
+      env: cleanEnv(Object.assign({ TABPILOT_HOME: home }, env)),
     });
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -74,7 +74,15 @@ test('no socket: exit 2 for status, 1 otherwise, with a hint', async (t) => {
   const s = await cli(home, ['status']);
   assert.equal(s.code, 2);
   assert.match(s.err, /not connected/);
+  assert.match(s.err, new RegExp(path.join(home, 'extension').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.equal((await cli(home, ['tabs'])).code, 1);
+
+  fs.writeFileSync(path.join(home, '.tabpilot-install'),
+    'product=tabpilot\nextension_dir=/custom/dist/chrome\nfirefox_extension_dir=/custom/dist/firefox\n');
+  const s2 = await cli(home, ['status']);
+  assert.equal(s2.code, 2);
+  assert.match(s2.err, /Load unpacked -> \/custom\/dist\/chrome\)/);
+  assert.match(s2.err, /Load Temporary Add-on -> \/custom\/dist\/firefox\/manifest\.json\./);
 });
 
 test('parseArgs: validation, flags, stdin', () => {
@@ -89,20 +97,20 @@ test('parseArgs: validation, flags, stdin', () => {
   assert.deepEqual(parseArgs(['type', '--clear', '3', '#q', 'two  spaces']).args, { tabId: 3, selector: '#q', text: 'two  spaces', clear: true });
   assert.deepEqual(parseArgs(['eval', '3', '-'], { readStdin: () => 'a\n"b"' }).args, { tabId: 3, js: 'a\n"b"' });
   assert.deepEqual(parseArgs(['eval', '--force', '3', '1+1']).args, { tabId: 3, js: '1+1', force: true });
-  assert.deepEqual(parseArgs(['eval', '3', '1+1'], { env: { GROK_CHROME_FORCE: '1' } }).args.force, true);
-  assert.equal(parseArgs(['eval', '3', '1+1'], { env: { GROK_CHROME_FORCE: '0' } }).args.force, undefined);
+  assert.deepEqual(parseArgs(['eval', '3', '1+1'], { env: { TABPILOT_FORCE: '1' } }).args.force, true);
+  assert.equal(parseArgs(['eval', '3', '1+1'], { env: { TABPILOT_FORCE: '0' } }).args.force, undefined);
   assert.deepEqual(parseArgs(['type', '3', '#q', '--', '--force']).args, { tabId: 3, selector: '#q', text: '--force' });
   assert.equal(parseArgs(['open', '--id', 'https://x']).opts.idOnly, true);
-  assert.equal(parseArgs(['open', 'https://x'], { env: { GROK_CHROME_FORCE: '1' } }).args.force, undefined);
+  assert.equal(parseArgs(['open', 'https://x'], { env: { TABPILOT_FORCE: '1' } }).args.force, undefined);
 });
 
-test('GROK_CHROME_JSON=1 prints JSON; GROK_CHROME_JSON=0 does not', async (t) => {
+test('TABPILOT_JSON=1 prints JSON; TABPILOT_JSON=0 does not', async (t) => {
   const h = await fakeHost(t, () => ({ ok: true, result: [{ id: 5, windowId: 1, active: true, agent: true, title: 'T', url: 'https://x/' }] }));
-  const j = await cli(h.home, ['tabs'], { env: { GROK_CHROME_JSON: '1' } });
+  const j = await cli(h.home, ['tabs'], { env: { TABPILOT_JSON: '1' } });
   assert.equal(JSON.parse(j.out)[0].id, 5);
-  const p = await cli(h.home, ['tabs'], { env: { GROK_CHROME_JSON: '0' } });
+  const p = await cli(h.home, ['tabs'], { env: { TABPILOT_JSON: '0' } });
   assert.equal(p.out, '5\tw1\t*A\tT\thttps://x/\n');
-  const yes = await cli(h.home, ['tabs'], { env: { GROK_CHROME_JSON: 'yes' } });
+  const yes = await cli(h.home, ['tabs'], { env: { TABPILOT_JSON: 'yes' } });
   assert.equal(JSON.parse(yes.out)[0].id, 5);
 });
 
@@ -151,7 +159,7 @@ test('status: paused exits 3; protocol mismatch warns on stderr', async (t) => {
   assert.match(old.err, /protocol 1 != host protocol 2/);
 });
 
-test('GROK_CHROME_HOME selects the install dir', async (t) => {
+test('TABPILOT_HOME selects the install dir', async (t) => {
   const h = await fakeHost(t, () => ({ ok: true, result: [] }));
   const ok = await cli(h.home, ['tabs']);
   assert.equal(ok.code, 0, ok.err);
@@ -159,10 +167,10 @@ test('GROK_CHROME_HOME selects the install dir', async (t) => {
   assert.notEqual(bad.code, 0);
 });
 
-test('GROK_CHROME_NO_OVERLAY=1 sends overlay: false', async () => {
+test('TABPILOT_NO_OVERLAY=1 sends overlay: false', async () => {
   const { parseArgs } = await import('../cli/cli.mjs');
-  assert.equal(parseArgs(['click', '3', 'button'], { env: { GROK_CHROME_NO_OVERLAY: '1' } }).args.overlay, false);
-  assert.equal(parseArgs(['open', 'https://x'], { env: { GROK_CHROME_NO_OVERLAY: 'yes' } }).args.overlay, false);
-  assert.equal(parseArgs(['click', '3', 'button'], { env: { GROK_CHROME_NO_OVERLAY: '0' } }).args.overlay, undefined);
+  assert.equal(parseArgs(['click', '3', 'button'], { env: { TABPILOT_NO_OVERLAY: '1' } }).args.overlay, false);
+  assert.equal(parseArgs(['open', 'https://x'], { env: { TABPILOT_NO_OVERLAY: 'yes' } }).args.overlay, false);
+  assert.equal(parseArgs(['click', '3', 'button'], { env: { TABPILOT_NO_OVERLAY: '0' } }).args.overlay, undefined);
   assert.equal(parseArgs(['click', '3', 'button']).args.overlay, undefined);
 });

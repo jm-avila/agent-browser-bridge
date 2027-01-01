@@ -1,18 +1,18 @@
-// Grok Bot Extension background (Chrome: MV3 service worker; Firefox: MV3 event page, same file):
+// TabPilot background (Chrome: MV3 service worker; Firefox: MV3 event page, same file):
 // native messaging <-> chrome.debugger (CDP) / tabs / scripting.
 //
 // Safety model (see README "Safety model"):
 // - Clicking "Cancel" on Chrome's debugging bar, or the toolbar button, PAUSES the bridge. Every command
 //   except status is refused until the user clicks the toolbar button again.
 // - Commands that read or act on a tab only work on tabs the agent opened with `open`, unless the
-//   request carries force: true (CLI --force / GROK_CHROME_FORCE=1).
+//   request carries force: true (CLI --force / TABPILOT_FORCE=1).
 //
 // Engines (see README "Firefox"):
 // - 'cdp' (Chrome and other Chromium browsers): chrome.debugger gives trusted mouse/keyboard input, eval that
 //   ignores the page's CSP, and screenshots of background tabs.
 // - 'dom' (Firefox, which has no debugger API): the same commands run through chrome.scripting (synthetic DOM
 //   events, execCommand text insertion, eval in the page's MAIN world) and tabs.captureTab for screenshots.
-const HOST = 'com.grok.chrome_bridge';
+const HOST = 'com.tabpilot.bridge';
 const PROTOCOL = 2;
 const IDLE_DETACH_MS = 60000;
 const TEXT_LIMIT = 15000;
@@ -22,9 +22,9 @@ const SCRIPT_STEP_MS = 20000;
 const LOAD_TIMEOUT_MS = 30000;
 const RECONNECT_MIN_MS = 3000;
 const RECONNECT_MAX_MS = 60000;
-const NAME = 'Grok Bot Extension';
+const NAME = 'TabPilot';
 // Tabs the agent drives are collected in one tab group per window.
-const GROUP_TITLE = 'Grok Bot';
+const GROUP_TITLE = 'TabPilot';
 const GROUP_COLOR = 'cyan';
 // The on-page overlay fades out after this long without a command (and when paused).
 const OVERLAY_IDLE_MS = 45000;
@@ -151,9 +151,9 @@ function connect() {
   updateBadge();
 }
 
-chrome.alarms.create('grok-keepalive', { periodInMinutes: 0.5 });
+chrome.alarms.create('tabpilot-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name !== 'grok-keepalive') return;
+  if (a.name !== 'tabpilot-keepalive') return;
   if (!port) { if (!reconnectTimer) connect(); }
   else { try { port.postMessage({ type: 'ping' }); } catch (e) { port = null; connect(); } }
 });
@@ -338,8 +338,8 @@ function tabInfo(t) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- "Grok Bot" tab group ----------
-// Puts an agent tab into this window's "Grok Bot" group (found by title, so it survives service-worker restarts),
+// ---------- "TabPilot" tab group ----------
+// Puts an agent tab into this window's "TabPilot" group (found by title, so it survives service-worker restarts),
 // creating the group if needed. Never throws: browsers without tab groups just skip it. A tab the user moved into
 // another group, or pinned, stays as it is. One grouping at a time per window, so concurrent opens can't create two
 // groups; each one is time-boxed, so a Chrome call that never answers can't block the commands queued behind it.
@@ -447,7 +447,7 @@ function pageSnapshot(limit) {
   const out = [];
   for (const el of document.querySelectorAll(q)) {
     if (out.length >= limit) break;
-    if (el.closest('[data-grok-chrome-overlay]')) continue; // never index the agent's own overlay
+    if (el.closest('[data-tabpilot-overlay]')) continue; // never index the agent's own overlay
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const cs = getComputedStyle(el);
@@ -647,11 +647,11 @@ async function pageEval(js) {
 // ---------- visual overlay: Stealth Dart cursor, click ripple, target highlight, viewport frame + badge ----------
 // Serialized into the page's isolated world. It lives in a closed shadow root on <html>, outside <body>, so it never
 // shows up in text (body.innerText) or snapshot (querySelectorAll doesn't pierce shadow roots, and snapshot also skips
-// [data-grok-chrome-overlay]). pointer-events: none, so it never takes a click. Built with DOM APIs only (no innerHTML:
+// [data-tabpilot-overlay]). pointer-events: none, so it never takes a click. Built with DOM APIs only (no innerHTML:
 // Trusted Types pages) and a constructed stylesheet (CSP-friendly), animated with the Web Animations API.
 // Returns how long the caller should wait for the cursor to arrive (ms).
 function pageOverlay(op) {
-  const ID = '__grok_chrome_overlay__';
+  const ID = '__tabpilot_overlay__';
   const SVGNS = 'http://www.w3.org/2000/svg';
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
   // The cursor eases in and out, so it is still visibly moving until the moment it arrives (and the click fires).
@@ -663,7 +663,7 @@ function pageOverlay(op) {
   // A background tab renders nothing and its animations never finish: skip effects there, and never wait for them.
   const unseen = document.visibilityState === 'hidden';
   let host = document.getElementById(ID);
-  let g = host && host.__grokChrome;
+  let g = host && host.__tabpilot;
   if (!g || !g.root.isConnected) {
     // A host without state belongs to a previous extension context (reload, update): nobody else can clean it up.
     if (host) host.remove();
@@ -671,7 +671,7 @@ function pageOverlay(op) {
     host = document.createElement('div');
     host.id = ID;
     host.setAttribute('aria-hidden', 'true');
-    host.setAttribute('data-grok-chrome-overlay', '1');
+    host.setAttribute('data-tabpilot-overlay', '1');
     host.setAttribute('inert', '');
     const hs = { all: 'initial', position: 'fixed', inset: '0', 'pointer-events': 'none', 'z-index': '2147483647', display: 'block', margin: '0', padding: '0', border: '0', background: 'none', overflow: 'visible', contain: 'layout style size' };
     for (const k in hs) host.style.setProperty(k, hs[k], 'important');
@@ -728,7 +728,7 @@ function pageOverlay(op) {
     const fx = el('div', 'fx', wrap);
     const pill = el('div', 'pill', wrap);
     dart(15, '6 4 52 52', pill); // cropped to the dart, so it fills the badge
-    el('span', 'name', pill).textContent = 'Grok Bot';
+    el('span', 'name', pill).textContent = 'TabPilot';
     const act = el('span', 'act', pill);
     el('span', 'dot', pill);
     const cursor = el('div', 'cursor', wrap);
@@ -736,7 +736,7 @@ function pageOverlay(op) {
     // Soft shadow + cyan glow.
     dart(32, '0 0 64 64', cursor);
     g = { root, wrap, fx, act, cursor, x: null, y: null, busyTimer: 0, idleTimer: 0, glide: null, concealed: 0 };
-    host.__grokChrome = g;
+    host.__tabpilot = g;
     document.documentElement.appendChild(host);
     void wrap.offsetWidth; // commit the hidden state so the fade-in runs
   }
@@ -766,7 +766,7 @@ function pageOverlay(op) {
     clearTimeout(g.idleTimer);
     clearTimeout(g.busyTimer);
     host.id = ID + '-closing';
-    host.__grokChrome = null;
+    host.__tabpilot = null;
     if (unseen) { host.remove(); return; }
     thenRemove(g.wrap, host, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
   };
@@ -1108,7 +1108,7 @@ function checkAllowed(cmd, args) {
   if (OWNED_ONLY.has(cmd)) {
     const tabId = tid(args);
     if (!state.agentTabs.has(tabId) && args.force !== true) {
-      throw new Error('tab ' + tabId + ' was not opened by the agent. Use a tab from `open`, or pass --force (GROK_CHROME_FORCE=1) ' +
+      throw new Error('tab ' + tabId + ' was not opened by the agent. Use a tab from `open`, or pass --force (TABPILOT_FORCE=1) ' +
         'only if the user asked you to use this tab.');
     }
   }
@@ -1120,7 +1120,13 @@ async function onMessage(msg) {
   if (msg.type === 'standby') { standby = true; updateBadge(); return; }
   if (msg.type === 'serving') { standby = false; updateBadge(); return; }
   if (msg.type === 'cancel') { const c = inflight.get(msg.id); if (c) c.cancelled = true; return; }
-  if (msg.id == null || msg.type === 'ping') return;
+  if (msg.type === 'ping') {
+    // Calling a lightweight Chrome API + replying keeps Chrome's MV3 service worker from going idle between commands.
+    try { if (chrome.runtime && typeof chrome.runtime.getPlatformInfo === 'function') chrome.runtime.getPlatformInfo(() => {}); } catch (e) {}
+    try { if (port) port.postMessage({ type: 'pong' }); } catch (e) {}
+    return;
+  }
+  if (msg.id == null) return;
   await ready;
   const { id, cmd } = msg;
   const args = msg.args || {};
